@@ -41,6 +41,8 @@ async function closeAll(){
 }
 
 await page.goto(URL, { waitUntil: "load" }); await page.waitForTimeout(1500);
+/* Netlify's review toolbar on preview addresses sits over the bottom bar; it is not part of the app */
+await page.addStyleTag({ content: "[data-netlify-deploy-id],iframe[title='Netlify Drawer']{display:none!important}" });
 const skip = page.getByText("Keep using it without signing in");
 if (await skip.isVisible().catch(() => false)) { await skip.click(); row("Keep using it without signing in", "closed the sign-in screen", true); }
 else row("Sign-in screen", "not shown (already seen on this browser)", true);
