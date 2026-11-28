@@ -152,7 +152,7 @@
   function toggle(){ (clock && clock.running) ? stop() : start(); }
 
   window.openMetronome = function(){ build(); $("metroModal").classList.add("show"); $("mPlay").focus({ preventScroll: true }); };
-  window.closeMetronome = function(){ holdStops.forEach(f => f()); stop();const m = $("metroModal"); if (m) m.classList.remove("show"); };
+  window.closeMetronome = function(){ holdStops.forEach(f => f()); stop(); const m = $("metroModal"); if (m) m.classList.remove("show"); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("metroModal") && $("metroModal").classList.contains("show")) closeMetronome(); });
   window.LGMetronome = { open: window.openMetronome, close: window.closeMetronome, get clock(){ return clock; }, state: st };
 })();
