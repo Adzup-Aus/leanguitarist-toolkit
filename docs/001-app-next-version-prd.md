@@ -197,6 +197,7 @@ Each session updates its own row when it ends.
 | F10 | Not started | | | | |
 | F11 | Not started | | | | |
 | F12 | Not started | | | | |
+| CT | Built 29 Nov 2026 (click test session), pull request open; not merged yet | Click test session, 29 Nov 2026 | (this pull request) | Local copy: every control passes (184 rows, 19 screens, 2.5 min). app.leanguitarist.com: every control passes (184 rows, cache v14). Fails when a control is broken: with the Star button made dead and the Metronome button made to throw, the run failed on exactly those rows | The automatic click test the live test gate asks for (adzup-framework `Framework/App_Build/Live_Test_Gate.md`, 27 Nov 2026). `tests/click/click-test.mjs`, run by the GitHub workflow "App click test" (`.github/workflows/click-test.yml`): a local copy on every pull request; the Netlify preview once Netlify reports it ready ("Click test (Netlify preview)" on the pull request; starts working once this is on `main`); app.leanguitarist.com straight after every deploy of `main` (it first waits until the live app serves the merged files, up to 15 minutes); every morning at 6am Brisbane, read by the Adzup desk. Signed out at phone size, it walks every screen reachable from the bottom bar, the Tools list and the sheets, uses each control on a freshly loaded app, and fails on a script error, an error in the app's own error log, a broken file, or a control that does nothing. Rows repeated down a list (105 songs, 21 days) are tried at the first, middle and last row. Read only: the sign-in email and every Supabase write are answered inside the browser, outside links are checked, not opened. Not covered: the signed-in screens (codes and syncing), a real microphone, real sound on a phone |
 | FT | Planned 29 Nov 2026 (Cliff's yes to the plan: club upgrade 26 Nov, founding members free 29 Nov). Starts after the sign-in gate is live; the go-live time is Cliff's call | | | | Needs confirmation before the build: how the app learns each player's plan with no n8n change (Cliff, 26 Nov). The `access` copy job (n8n `WvxWqs9KksQIG7fd`) may already carry what each buyer owns from Baserow Buyers; the founding-member tag ("app founding member") and the club subscription live in GHL. If neither reaches `access` today, a change to that job goes to Cliff first |
 
 ## 7. Setup outside the code (each job in a session of its own, started by the main session)
@@ -224,6 +225,13 @@ Each session updates its own row when it ends.
   preview for the pull request; the session tests there, never on the live app.
 - **Small steps, saved as it goes.** It commits after each working step, so nothing depends
   on a long conversation.
+- **The click test is green before a merge and after it** (live test gate, 27 Nov 2026). A
+  pull request is merged only while "Click test (local copy)" and "Click test (Netlify
+  preview)" pass, and the report quotes the table from the live run after the deploy (the
+  "App click test" run on `main`, summary tab). A feature that adds a screen or a control the
+  walk cannot reach (behind sign-in, for example) adds a check for it to
+  `tests/click/click-test.mjs` in its own pull request. A failure of the 6am run is fixed in a
+  linked session the same day.
 - **Tested, checked, then merged; Cliff reviews on the live app** (Cliff, 25 November 2026:
   "make this the standard process for all app builds moving forward so we make maximum
   progress in the shortest time without requiring my constant input"). It runs its "done

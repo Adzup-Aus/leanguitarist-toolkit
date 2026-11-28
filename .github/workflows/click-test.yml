@@ -1,0 +1,123 @@
+name: App click test
+
+# The click test for the Lean Guitarist app (tests/click/click-test.mjs). Method: adzup-framework
+# Framework/App_Build/Live_Test_Gate.md (27 Nov 2026): nothing is called tested until every control
+# was clicked in a real browser with no script error. Four runs:
+#   1. every pull request: a local copy of the branch, served on the test machine (merge only when green)
+#   2. every Netlify preview: the preview address, reported on the pull request as "Click test (Netlify preview)"
+#   3. straight after every deploy of main: app.leanguitarist.com, once it serves the merged files
+#   4. every morning at 6am Brisbane: app.leanguitarist.com again; a failure is an item on the Adzup desk
+# Every run is read only: the test answers sign-in and save requests itself, so no email is sent and
+# nothing is written to Supabase. The table of controls is in each run's summary.
+
+on:
+  pull_request:
+  status:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 20 * * *'   # 6:00am Brisbane
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Address to test (empty = app.leanguitarist.com)'
+        required: false
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  local:
+    name: Click test (local copy)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: tests/click
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Every screen loads with no script error and every control does something
+        run: node click-test.mjs local
+
+  preview:
+    name: Click test (Netlify preview)
+    # Netlify reports each finished preview to GitHub as this commit status
+    if: github.event_name == 'status' && github.event.context == 'netlify/leanguitar/deploy-preview' && github.event.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: preview-${{ github.event.sha }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: tests/click
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PREVIEW: ${{ github.event.target_url }}
+      SHA: ${{ github.event.sha }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.sha }}
+      - name: Mark the pull request's check as running
+        run: gh api repos/${{ github.repository }}/statuses/$SHA -f state=pending -f context="Click test (Netlify preview)" -f description="Clicking every control on $PREVIEW" -f target_url="$RUN"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Every screen of the preview loads with no script error and every control does something
+        id: test
+        run: node click-test.mjs "$PREVIEW"
+      - name: Report the result on the pull request
+        if: always()
+        run: |
+          if [ "${{ steps.test.outcome }}" = "success" ]; then S=success; D="Every control works on the preview"; else S=failure; D="A control failed on the preview: see the table"; fi
+          gh api repos/${{ github.repository }}/statuses/$SHA -f state=$S -f context="Click test (Netlify preview)" -f description="$D" -f target_url="$RUN"
+
+  live:
+    name: Click test (app.leanguitarist.com)
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: live
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: tests/click
+    env:
+      URL: ${{ inputs.url || 'https://app.leanguitarist.com/' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait until app.leanguitarist.com serves this commit's app files (Netlify deploys on its own)
+        if: github.event_name == 'push'
+        working-directory: .
+        run: |
+          files=$(ls index.html sw.js manifest.webmanifest css/*.css js/*.js)
+          for i in $(seq 1 60); do
+            stale=""
+            for f in $files; do
+              live=$(curl -fsS "${URL}${f}?ct=${GITHUB_SHA}" | sha256sum | cut -d' ' -f1)
+              mine=$(sha256sum "$f" | cut -d' ' -f1)
+              [ "$live" = "$mine" ] || stale="$stale $f"
+            done
+            if [ -z "$stale" ]; then echo "The live app serves this commit's files (after $((i*15-15)) s)"; exit 0; fi
+            echo "Not deployed yet:$stale"; sleep 15
+          done
+          echo "::error::app.leanguitarist.com did not serve this commit's files within 15 minutes: the Netlify deploy failed or is stuck (app.netlify.com/projects/leanguitar/deploys)"; exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Every screen of the live app loads with no script error and every control does something (read only)
+        run: node click-test.mjs "$URL"

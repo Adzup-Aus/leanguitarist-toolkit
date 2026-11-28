@@ -1,0 +1,13 @@
+{
+  "name": "lg-app-click-test",
+  "private": true,
+  "description": "Click test for the Lean Guitarist app (Live_Test_Gate.md, adzup-framework Framework/App_Build)",
+  "type": "module",
+  "scripts": {
+    "local": "node click-test.mjs local",
+    "live": "node click-test.mjs live"
+  },
+  "devDependencies": {
+    "playwright": "1.49.1"
+  }
+}
