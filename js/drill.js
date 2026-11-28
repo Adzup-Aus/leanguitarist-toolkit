@@ -50,11 +50,13 @@ function msAdd(kind,label,numbers,tempo){
   const e={id:plUuid(), d:plToday(), k:kind, l:String(label||"").slice(0,40), n:numbers, t, at:new Date().toISOString(), u:plSignedIn()?sbUser.id:null, st:0};
   const a=msLoad(); a.push(e); msSave(msPrune(a)); msSync(); return e;
 }
-/* Signed in: this account's entries from this device and the server; signed out:
-   everything kept on this device. */
+/* Signed in: this account's entries from this device and the server, plus entries
+   made signed out on this device (they join the account on the next sync).
+   Signed out: only entries made signed out, so the next person on a shared phone
+   never sees a signed-out player's scores. */
 function msView(kind){
   const uid=plSignedIn()?sbUser.id:null, seen={}, out=[];
-  msLoad().forEach(e=>{ if(uid && e.u && e.u!==uid) return; if(kind && e.k!==kind) return; seen[e.id]=1; out.push(e); });
+  msLoad().forEach(e=>{ if(e.u && e.u!==uid) return; if(kind && e.k!==kind) return; seen[e.id]=1; out.push(e); });
   if(uid){ const srv=LS.get(msSrvKey(uid),[]); (Array.isArray(srv)?srv:[]).forEach(e=>{ if(seen[e.id]) return; if(kind && e.k!==kind) return; seen[e.id]=1; out.push(e); }); }
   return out;
 }
@@ -183,8 +185,8 @@ function drFinish(){
   const n=dr.count, before=drScores(), verdict=drVerdict(before,dr.pair,n), prevBest=drBest(before,dr.pair);
   dr.phase="done";
   try{ ensureAudio(); if(typeof beep==="function") beep(); }catch(_){}
-  let saved=null;
-  if(n>0) saved=msAdd("drill",dr.pair,{changes:n,seconds:DR_SECONDS},null);
+  /* a full minute is a score, 0 included */
+  const saved=msAdd("drill",dr.pair,{changes:n,seconds:DR_SECONDS},null);
   if(!drInRoutine() && typeof plAdd==="function") plAdd("drill",DR_SECONDS,null);
   dr.result={n, verdict, prevBest, saved:!!saved};
   renderDrill();
@@ -194,7 +196,7 @@ function drFinish(){
 function drGraph(series){
   const pts=series.slice(-12), W=300, H=150, x0=28, x1=W-12, yTop=16, yBase=116;
   if(!pts.length) return `<p class="f6-empty">No scores for this pair yet. Your first full minute starts the graph.</p>`;
-  const top=Math.max(10,Math.ceil(Math.max(...pts.map(p=>p.n.changes))/10)*10), best=Math.max(...pts.map(p=>p.n.changes));
+  const best=Math.max(...series.map(p=>p.n.changes)), top=Math.max(10,Math.ceil(best/10)*10); /* the best of all scores, not only those shown */
   const X=i=>pts.length===1?(x0+x1)/2:x0+i*(x1-x0)/(pts.length-1), Y=v=>yBase-(v/top)*(yBase-yTop);
   const lbl=d=>{ const p=String(d).split("-"); return p.length===3?Number(p[2])+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(p[1])-1]:""; };
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Changes a minute, your last ${pts.length} scores for ${drPairName(dr.pair)}">`;
@@ -216,7 +218,7 @@ function renderDrill(){
   const dia=name=>typeof chordDiagram==="function"?`<div class="f6-dia">${chordDiagram(name)}<b>${name}</b></div>`:`<div class="f6-dia"><b>${name}</b></div>`;
   let main="";
   if(dr.phase==="done" && dr.result){
-    const r=dr.result, line=!r.n?"No changes tapped, so no score was saved."
+    const r=dr.result, line=!r.n&&r.verdict!=="best"?"No changes tapped this time. Saved as 0: slow, clean changes count."
       : r.verdict==="first"?"Your first score for this pair. Beat it next time."
       : r.verdict==="best"?`<b class="f6-good">New personal best</b>, up ${r.n-r.prevBest} on ${r.prevBest}.`
       : r.verdict==="same"?`Level with your best of ${r.prevBest}.`:`Your best is ${r.prevBest}. Slow, clean changes get quicker.`;
@@ -232,7 +234,7 @@ function renderDrill(){
   }
   box.innerHTML=`
     <div class="f6-pairs" role="group" aria-label="Pick two chords">${DR_PAIRS.map(p=>`<button class="chip ${p===dr.pair?"on red":""}" ${busy?"disabled":""} onclick="drPick('${p}')">${drPairName(p)}</button>`).join("")}</div>
-    <div class="f6-pairhead">${dia(a)}<span class="f6-arrow">&harr;</span>${dia(b)}<div class="f6-best"><b>${best||"&ndash;"}</b><span>your best</span></div></div>
+    <div class="f6-pairhead">${dia(a)}<span class="f6-arrow">&harr;</span>${dia(b)}<div class="f6-best"><b>${series.length?best:"&ndash;"}</b><span>your best</span></div></div>
     ${main}
     <div class="card f6-graph"><b>Changes a minute, ${drPairName(dr.pair)}</b>${drGraph(series)}
       ${series.length?`<p class="f6-note">${series.length} score${series.length===1?"":"s"} so far. The green dashed line is your best, ${best}.</p>`:""}</div>

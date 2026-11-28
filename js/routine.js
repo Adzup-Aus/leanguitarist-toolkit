@@ -127,9 +127,14 @@ function rtNext(){
   if(rt.step>=RT_STEPS.length-1){ rt.done=true; rt.stepAt=null; rtSave(); rtEnd(); return; }
   rt.step++; rt.stepAt=was?Date.now():null; rtSave(); rtRender(); rtHomeRefresh();
 }
+/* Back a step: the earlier step gets a fresh countdown. Its time already counted is
+   logged first, so going back adds the new time as more practice and never counts
+   any second twice. */
 function rtBack(){
   if(!rtActive()||rt.step===0) return; const was=rtRunning(); rtSettle(); rtStopStrum();
-  rt.step--; rt.stepAt=was?Date.now():null; rtSave(); rtRender(); rtHomeRefresh();
+  if(rt.done) return;
+  rt.step--; rt.counted[rt.step]=0; rt.logged[rt.step]=0;
+  rt.stepAt=was?Date.now():null; rtSave(); rtRender(); rtHomeRefresh();
 }
 /* Ends the run now (the Finish button, or the last step running out). */
 function rtFinish(){ if(!rt) return; rtSettle(); rt.done=true; rt.stepAt=null; rtSave(); rtEnd(); }
