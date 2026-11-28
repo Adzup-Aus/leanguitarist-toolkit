@@ -297,7 +297,12 @@ function stopToolsForGate(){
   if(typeof closePlayAlong==="function"&&document.getElementById("paOverlay")) t(()=>closePlayAlong());
   if(typeof closeChordDetail==="function") t(()=>closeChordDetail());
   if(typeof seqStop==="function") t(()=>seqStop());
+  /* The strum pattern and song play buttons show Play again (as play-along does when it takes over). */
+  t(()=>{ document.querySelectorAll(".play.playing").forEach(b=>{ b.classList.remove("playing"); if(typeof PLAY_SVG!=="undefined") b.innerHTML=PLAY_SVG; });
+    document.querySelectorAll(".beat.hit").forEach(b=>b.classList.remove("hit")); });
   if(typeof timerOn!=="undefined"&&timerOn&&typeof stopTimer==="function") t(()=>stopTimer());
+  /* Silence anything already booked a moment ahead; ensureAudio() resumes it on the next tool start. */
+  if(typeof ctx!=="undefined"&&ctx&&ctx.state==="running") t(()=>{ ctx.suspend().catch(()=>{}); });
 }
 function syncGate(){
   const g=document.getElementById("loginGate"); if(!g) return;
