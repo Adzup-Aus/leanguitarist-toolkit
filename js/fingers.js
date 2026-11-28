@@ -10,6 +10,7 @@ function setTimer(min){stopTimer();timerTotal=min*60;timerLeft=timerTotal;docume
 function toggleTimer(){timerOn?stopTimer():startTimer();}
 /* Counts from the clock (F3), so a locked phone or a background tab still counts. */
 let timerStartAt=0, timerStartLeft=0;
+function timerCounted(){return timerOn?Math.min(timerStartLeft,Math.floor((Date.now()-timerStartAt)/1000)):0;}
 function startTimer(){ensureAudio();timerOn=true;timerStartAt=Date.now();timerStartLeft=timerLeft;if(typeof plTimerStart==="function")plTimerStart();if(typeof notePractised==="function")notePractised();document.getElementById("timerBtn").textContent="Pause";
   timerH=setInterval(()=>{const left=timerStartLeft-Math.floor((Date.now()-timerStartAt)/1000);if(left===timerLeft)return;timerLeft=left;if(typeof plTick==="function")plTick(timerStartLeft-Math.max(0,timerLeft));document.getElementById("clock").textContent=fmt(Math.max(0,timerLeft));
     if(timerLeft<=0){stopTimer();timerLeft=timerTotal;document.getElementById("clock").textContent=fmt(timerLeft);beep();toast("Time. Put the guitar down. ✓");}},250);}

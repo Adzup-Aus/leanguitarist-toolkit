@@ -155,19 +155,20 @@ function plSummary(){
    only when its heartbeat is over 3 minutes old (a hidden tab can be held back up to
    a minute), and plAdd() never logs the same run id twice. */
 const PL_RUN_PREFIX="lg_plog_run:", PL_RUN_STALE_MS=180000;
-let plRunId=null, plRunMeta=null;
+let plRunId=null, plRunMeta=null, plRunLast=0; /* plRunLast: this tab's own latest count, kept in memory */
 function plRunGet(id){ try{ return JSON.parse(localStorage.getItem(PL_RUN_PREFIX+id)); }catch(_){ return null; } }
 function plRunPut(run){ try{ localStorage.setItem(PL_RUN_PREFIX+run.id,JSON.stringify(run)); }catch(_){} }
 function plRunDrop(id){ try{ localStorage.removeItem(PL_RUN_PREFIX+id); }catch(_){} }
 function plTimerStart(){
   const run={id:plUuid(), d:plToday(), s:0, u:plSignedIn()?sbUser.id:null, hb:Date.now()};
-  plRunId=run.id; plRunMeta={d:run.d,u:run.u}; plRunPut(run);
+  plRunId=run.id; plRunMeta={d:run.d,u:run.u}; plRunLast=0; plRunPut(run);
 }
 /* counted: the seconds this run has counted so far (from the clock). */
 function plTick(counted){
   if(!plRunId) return;
   const run=plRunGet(plRunId)||{id:plRunId, d:plRunMeta.d, s:0, u:plRunMeta.u}; /* put back if another tab logged it */
-  run.s=Math.max(run.s||0, Math.round(Number(counted)||0)); run.hb=Date.now(); plRunPut(run);
+  plRunLast=Math.max(plRunLast, Math.round(Number(counted)||0));
+  run.s=Math.max(run.s||0, plRunLast); run.hb=Date.now(); plRunPut(run);
   if(typeof homeTimerTick==="function") homeTimerTick();
 }
 /* Logs a run's seconds that are not logged yet. A run already logged by another tab
@@ -183,7 +184,10 @@ function plLogRun(run){
 }
 function plTimerStop(){
   const id=plRunId; plRunId=null; if(!id){ plChanged(); return; }
-  const run=plRunGet(id); plRunDrop(id);
+  /* The checkpoint may be gone (another tab logged it a moment ago): this tab's own
+     count still finishes the run, and plLogRun adds only what is not logged yet. */
+  const saved=plRunGet(id), run={id, d:plRunMeta.d, u:plRunMeta.u, s:Math.max(plRunLast,(saved&&saved.s)||0)};
+  plRunDrop(id);
   if(!plLogRun(run)) plChanged();
 }
 function plRecoverRuns(){ /* runs left by a page that was closed while its timer ran */
@@ -197,6 +201,14 @@ function plRecoverRuns(){ /* runs left by a page that was closed while its timer
     plRunDrop(id);
     plLogRun(run);
   });
+}
+/* Closing or hiding the page: the running timer's checkpoint takes the clock's count
+   first (js/fingers.js timerCounted), so a page closed after a locked phone still
+   logs every second. The timer itself keeps going if the page comes back. */
+function plCheckpointNow(){ if(plRunId && typeof timerCounted==="function") plTick(timerCounted()); }
+if(typeof window!=="undefined" && window.addEventListener){
+  window.addEventListener("pagehide",plCheckpointNow);
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") plCheckpointNow(); });
 }
 /* Looked at on start, every minute, and when the app comes back into view; the
    minute check also redraws Home when a new day starts. */
