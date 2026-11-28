@@ -16,7 +16,8 @@ on the beat, and leaves a short coach note after every exercise. There is no AI 
 switch. Progress is saved to the player's account and is the same on every device.
 
 Cliff's decisions, 18 November 2026:
-- Free for everyone this year. No paywall in the app.
+- Free for everyone this year. No paywall in the app. *Changed 26 and 29 November 2026: see
+  "Free and paid plans" below.*
 - Supabase on its free plan, kept awake by a daily n8n job.
 - Reminders by email only, sent through Resend from leanguitarist.com and logged on the
   buyer's GHL contact. No text messages.
@@ -25,6 +26,26 @@ Cliff's decisions, 18 November 2026:
 - Added: guitar and bass tuner, metronome, chord library with finger numbers, play-along
   backing track, record and listen back, a paid teacher review bought inside the app.
 - The campfire-ready score and the streak stay. No levels, no points, no leaderboards.
+
+### Free and paid plans (Cliff, 25, 26 and 29 November 2026)
+
+Plan and mock-up: https://claude.ai/artifact/Gn838Rek1PCA7W6Qg86zsM (version 2.1).
+
+- **Free version, every Core Chord Formula buyer who signs in:** the chord chart (G, C, D, Em
+  with finger shapes) and the song library (104 songs arranged for the four chords, with chord
+  order and strum). Everything else shows locked, with the upgrade.
+- **The upgrade, for now, is the Song-a-Week Club** (Cliff, 26 November 2026), the paid monthly
+  community membership: $1 for 7 days, then $12 a month until the player cancels, cancel any
+  time with one email (Baserow Offers row 450). It unlocks every app feature. Later the app gets
+  its own subscription as an add-on. Cliff: "it shouldn't affect n8n right now".
+- **Founding members get every feature free** (Cliff, 29 November 2026), as the founding-member
+  email promised: "the app stays free for you for as long as we run it". They are never shown
+  the upgrade. Claim window closes 8 December 2026. Teacher reviews (F11) stay a separate paid
+  extra for everyone.
+- So the free version reaches buyers who do not claim founding membership by 8 December, and
+  every new buyer. Until the free tier goes live, every buyer keeps every feature.
+- The legal check runs on the upgrade screen, the delivery email line and the Start Here line
+  before any of them goes live (a paid tier ends the "no legal checks while free" rule).
 
 ## 2. What is there now (main, commit dd24661)
 
@@ -55,7 +76,7 @@ and writes only their own rows:
 | Table | Holds | Written by |
 |---|---|---|
 | `progress` (exists) | Tracker, checklist, setlist, own songs, as JSON per user | The app |
-| `access` | One row per buyer email, with what they own | n8n, from Baserow Buyers (table 857) every 30 minutes |
+| `access` | One row per buyer email, with what they own, and (free tier) their plan: free, club or founding | n8n, from Baserow Buyers (table 857) every 30 minutes |
 | `practice_log` | One row per exercise: date, kind, minutes, routine day | The app |
 | `measurements` | One row per measured exercise: kind (strum, drill, tuning, chord check, take), the numbers (timing %, changes a minute, gaps, muted strings), tempo | The app |
 | `reminders` | Time, days, time zone, skip-if-practised, on or off | The app; read by n8n |
@@ -83,6 +104,7 @@ starts every feature whose prerequisite features are already live. A session bui
 | F10 | Record and listen back, takes kept on the device | Record, play back, keep, delete; nothing uploaded |
 | F11 | Teacher review: "Send this take to a teacher" opens the GHL checkout; after payment and a yes, n8n sends the take to the teacher | Test purchase in GHL test mode; the take reaches the teacher; the purchase is logged for delivery. Waits on the price |
 | F12 | String-by-string chord check, and the drill counting changes by ear (beta) | Finds a muted string on a real guitar |
+| FT | Free and paid plans (section 1, "Free and paid plans"): the player's plan read on sign-in; the Chords and Songs tabs open for every buyer; every other tab, reminders and sync locked for free players, with the upgrade screen opening the Song-a-Week Club checkout in GHL; founding and club players see everything and are never shown the upgrade; the account screen shows the plan and how to cancel. The song list made one source: the duplicate "Take Me Home, Country Roads" removed from `js/data.js` (104 songs, the same list and chords as the Bonus Vault catalogue), and the catalogue printed from it | On the preview, three test buyers: a free one sees Chords and Songs open and every other tab locked, and the upgrade opens the club checkout; a club member and a founding member see every tab and no upgrade; the Songs tab shows 104 songs; the legal check has passed the upgrade screen |
 | Later | Camera, as its own opt-in | After a privacy and legal check |
 
 ### Waves
@@ -121,6 +143,7 @@ Each session updates its own row when it ends.
 | F10 | Not started | | | | |
 | F11 | Not started | | | | |
 | F12 | Not started | | | | |
+| FT | Planned 29 Nov 2026 (Cliff's yes to the plan: club upgrade 26 Nov, founding members free 29 Nov). Starts after the sign-in gate is live; the go-live time is Cliff's call | | | | Needs confirmation before the build: how the app learns each player's plan with no n8n change (Cliff, 26 Nov). The `access` copy job (n8n `WvxWqs9KksQIG7fd`) may already carry what each buyer owns from Baserow Buyers; the founding-member tag ("app founding member") and the club subscription live in GHL. If neither reaches `access` today, a change to that job goes to Cliff first |
 
 ## 7. Setup outside the code (each job in a session of its own, started by the main session)
 
@@ -131,6 +154,12 @@ Each session updates its own row when it ends.
    template, the site address and the redirect list. Cliff pastes the Resend key.
 3. The n8n jobs: `access` list from Baserow every 30 minutes, the daily keep-alive. Cliff
    pastes the Supabase server key into n8n as `LEA112 | Supabase | app accounts`.
+4. Free tier, telling buyers (no third place to look): one line each in the Core Chord Formula
+   delivery email and the Start Here lesson in the members' portal (m.leanguitarist.com) naming
+   the app as the place for the chord chart and the songs, with its address and "sign in with
+   the email you bought with". Written by `adzup-email-marketing` and `adzup-product-delivery`,
+   checked by `adzup-legal`, sent or published only on Cliff's yes. Wording rules: "arranged
+   for" the four chords, never "use only"; no lyrics; "$9", never "US$".
 
 ## 8. How each session works, so none runs long
 
@@ -209,6 +238,7 @@ Nothing needs confirmation. Settled:
 - The teacher review price is US$47 a review (Cliff set it on 12 Nov 2026; row 451 in the
   Baserow Offers list; the US$19 and US$39-a-month prices were dropped that day). F11 uses the
   offer's checkout as it stands.
-- App Pro is out of the paid offer test (dropped 12 Nov 2026; its page is gone). The app is free
-  this year. Later it may be charged as an add-on, around US$5 a month (Cliff, 20 Nov 2026);
-  that decision comes after launch.
+- App Pro is out of the paid offer test (dropped 12 Nov 2026; its page is gone). Later the app
+  gets its own subscription as an add-on, around US$5 a month (Cliff, 20 and 26 Nov 2026); for
+  now its paid features come with the Song-a-Week Club (section 1, "Free and paid plans").
+- Founding members get every feature free (Cliff, 29 Nov 2026).
