@@ -72,10 +72,20 @@ function homeTimerTick(){
 }
 function hmTickToday(d){ if(!practiceDone[d]) toggleDay(d); toast("Day "+d+" ticked. Nice work"); }
 
+/* Tools that open as a pop-up instead of a tab: one entry each, shown when the
+   tool's file is loaded (fn is its global open function). */
+const HM_TOOL_ACTIONS=[
+ {fn:"openTuner", label:"Tuner", desc:"Guitar and bass. It listens on this device only", icon:`<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15.9V16h-2v1.9A6 6 0 0 1 6.1 13H8v-2H6.1A6 6 0 0 1 11 6.1V8h2V6.1a6 6 0 0 1 4.9 4.9H16v2h1.9a6 6 0 0 1-4.9 4.9zM12 10a2 2 0 1 0 2 2 2 2 0 0 0-2-2z"/>`},
+ {fn:"openMetronome", label:"Metronome", desc:"A steady click with tap tempo", icon:`<path d="M10 2h4l5 20H5zm1.2 2-3.6 16h8.8l-1-4.3-2.7 2.7-1.4-1.4 3.4-3.4L12.8 4z"/>`},
+ {fn:"openPlayAlong", tab:"songs", label:"Play-along", desc:"Drums and bass under any song: open Songs and press Play along on a song", icon:`<path d="M8 5v14l11-7z"/>`}
+];
 function renderTools(){
   const box=document.getElementById("toolList"); if(!box) return;
-  box.innerHTML=TABS.filter(t=>t.parent==="tools").map(t=>
-    `<button class="hm-tool" onclick="switchTab('${t.id}')"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${t.icon}</svg><span><b>${esc(t.label)}</b><small>${esc(t.desc||"")}</small></span></button>`).join("");
+  const tabs=TABS.filter(t=>t.parent==="tools").map(t=>
+    `<button class="hm-tool" onclick="switchTab('${t.id}')"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${t.icon}</svg><span><b>${esc(t.label)}</b><small>${esc(t.desc||"")}</small></span></button>`);
+  const pops=HM_TOOL_ACTIONS.filter(a=>typeof window[a.fn]==="function").map(a=>
+    `<button class="hm-tool" onclick="${a.tab?`switchTab('${a.tab}')`:`${a.fn}()`}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${a.icon}</svg><span><b>${esc(a.label)}</b><small>${esc(a.desc)}</small></span></button>`);
+  box.innerHTML=pops.concat(tabs).join("");
 }
 
 /* Top of the Progress tab: the score with its parts, the streak and 5 weeks of days. */
