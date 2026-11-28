@@ -279,7 +279,41 @@ function requireSignin(){
 function closeSignin(){
   if(mustSignIn()){ showSignin("signin"); return; }
   const g=document.getElementById("loginGate"); if(g) g.style.display="none";
+  syncGate();
 }
+/* While the gate is up, everything behind it is inert (no Tab focus, no taps), and
+   when sign-in is required the tools that may be running behind it (tuner and its
+   microphone, metronome, play-along, chord pop-up, strum pattern, practice timer)
+   are stopped. Tools check gateLocked() before they open by themselves (the tuner's
+   #tuner address). */
+function gateLocked(){ return mustSignIn(); }
+function stopToolsForGate(){
+  const t=(f)=>{ try{ f(); }catch(e){ opsErr("gate: stop tool",e); } };
+  if(typeof closeTuner==="function") t(()=>closeTuner());
+  if(window.LGMic&&LGMic.cancel) t(()=>LGMic.cancel());
+  if(typeof closeMetronome==="function"&&document.getElementById("metroModal")) t(()=>closeMetronome());
+  if(typeof closePlayAlong==="function"&&document.getElementById("paOverlay")) t(()=>closePlayAlong());
+  if(typeof closeChordDetail==="function") t(()=>closeChordDetail());
+  if(typeof seqStop==="function") t(()=>seqStop());
+  if(typeof timerOn!=="undefined"&&timerOn&&typeof stopTimer==="function") t(()=>stopTimer());
+}
+function syncGate(){
+  const g=document.getElementById("loginGate"); if(!g) return;
+  const open=g.style.display==="flex";
+  Array.prototype.forEach.call(document.body.children,el=>{
+    if(el===g||el.id==="toast"||el.tagName==="SCRIPT") return;
+    if(open) el.setAttribute("inert",""); else el.removeAttribute("inert");
+  });
+  document.documentElement.classList.toggle("gated",open);
+  if(open&&mustSignIn()) stopToolsForGate();
+}
+(function(){ const g=document.getElementById("loginGate");
+  if(!g||!window.MutationObserver) return;
+  new MutationObserver(syncGate).observe(g,{attributes:true,attributeFilter:["style"]});
+  /* A tool's overlay added while the gate is up (the tools build theirs on first use) is inert too. */
+  new MutationObserver(recs=>{ if(g.style.display!=="flex") return;
+    recs.forEach(r=>r.addedNodes.forEach(n=>{ if(n.nodeType===1&&n!==g&&n.id!=="toast"&&n.tagName!=="SCRIPT") n.setAttribute("inert",""); }));
+  }).observe(document.body,{childList:true}); })();
 function siBtn(label,onclick,cls,id){ return '<button type="'+(onclick?"button":"submit")+'" class="btn'+(cls?" "+cls:"")+' sibtn"'+(id?' id="'+id+'"':'')+(onclick?' onclick="'+onclick+'"':'')+'>'+label+'</button>'; }
 function showSignin(screen,info){
   const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
@@ -350,6 +384,7 @@ function showSignin(screen,info){
   g.dataset.screen=screen;
   if(screen==="notbuyer") pendingEmail="";
   g.style.display="flex";
+  syncGate();
   const first=b.querySelector("input")||b.querySelector("button");
   if(first){ try{ first.focus({preventScroll:true}); }catch(_){} }
 }
