@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/f7.css">
 <link rel="stylesheet" href="css/f4.css">
 <link rel="stylesheet" href="css/f5.css">
+<link rel="stylesheet" href="css/f3.css">
 <!-- Pinned: sb_publishable_ keys require supabase-js >= 2.111.0. Do not float this to @2. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
 </head>
@@ -28,8 +29,12 @@
 </div></header>
 
 <main>
+  <!-- HOME and TOOLS (F3, js/home.js) -->
+  <section id="t-home" class="tab active"></section>
+  <section id="t-tools" class="tab"><div class="tabhead"><div class="k">Everything for practice</div><h2>Tools</h2></div><div id="toolList" class="hm-tools"></div></section>
+
   <!-- CHORDS -->
-  <section id="t-chords" class="tab active">
+  <section id="t-chords" class="tab">
     <div class="tabhead"><div class="k">The four chords</div><h2>Your Chords</h2>
       <p>These four shapes unlock every song in here. Tap a chord to see where each finger goes, or press Hear. Press only as hard as you need to, and aim for the fingertips.</p>
       <div class="f5-openrow"><button class="btn ghost" onclick="openMetronome()">Metronome</button></div></div>
@@ -164,6 +169,8 @@
 <script src="js/playalong.js"></script>
 <script src="js/mic.js"></script>
 <script src="js/tuner.js"></script>
+<script src="js/practice-log.js"></script>
+<script src="js/home.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
