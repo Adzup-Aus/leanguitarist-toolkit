@@ -1,0 +1,70 @@
+# The app's click test (adzup-framework Framework/App_Build/Live_Test_Gate.md, section 2).
+# - Pull request: the rule tests, then the click test on this branch's own copy.
+# - After a merge to main: waits for Netlify to put the new version live, then the
+#   click test on app.leanguitarist.com (read only: it never signs in or sends anything).
+# - Every morning, 6am Brisbane: the click test on the live app again.
+name: Click test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rule tests
+        run: |
+          node tests/f3-rules.test.js
+          node tests/f6-rules.test.js
+      - name: Install the browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+      - name: Click test on this branch
+        run: |
+          set -o pipefail
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          sleep 2
+          node tests/click-test.mjs http://localhost:8000/ | tee -a "$GITHUB_STEP_SUMMARY"
+
+  live:
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Wait for this version to be live
+        if: github.event_name == 'push'
+        run: |
+          want=$(grep -m1 '^const CACHE' sw.js)
+          for i in $(seq 1 40); do
+            got=$(curl -fsS "https://app.leanguitarist.com/sw.js?t=$(date +%s)" | grep -m1 '^const CACHE' || true)
+            [ "$got" = "$want" ] && { echo "Live: $got"; exit 0; }
+            sleep 15
+          done
+          echo "The live app still shows '$got', not '$want', after 10 minutes"; exit 1
+      - name: Install the browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+      - name: Click test on the live app
+        run: |
+          set -o pipefail
+          node tests/click-test.mjs https://app.leanguitarist.com/ | tee -a "$GITHUB_STEP_SUMMARY"

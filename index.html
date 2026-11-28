@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/f4.css">
 <link rel="stylesheet" href="css/f5.css">
 <link rel="stylesheet" href="css/f3.css">
+<link rel="stylesheet" href="css/f6.css">
 <!-- Pinned: sb_publishable_ keys require supabase-js >= 2.111.0. Do not float this to @2. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
 </head>
@@ -32,6 +33,10 @@
   <!-- HOME and TOOLS (F3, js/home.js) -->
   <section id="t-home" class="tab active"></section>
   <section id="t-tools" class="tab"><div class="tabhead"><div class="k">Everything for practice</div><h2>Tools</h2></div><div id="toolList" class="hm-tools"></div></section>
+
+  <!-- ROUTINE and DRILL (F6, js/routine.js and js/drill.js) -->
+  <section id="t-routine" class="tab"><div class="tabhead"><div class="k">10 minutes a day</div><h2>Today's Routine</h2></div><div id="routineBox"></div></section>
+  <section id="t-drill" class="tab"><div class="tabhead"><div class="k">1 minute, 2 chords</div><h2>Chord Change Drill</h2><p>How many clean changes can you make in a minute? Tap once for each one. Your scores make the graph below.</p></div><div id="drillBox"></div></section>
 
   <!-- CHORDS -->
   <section id="t-chords" class="tab">
@@ -170,6 +175,8 @@
 <script src="js/mic.js"></script>
 <script src="js/tuner.js"></script>
 <script src="js/practice-log.js"></script>
+<script src="js/drill.js"></script>
+<script src="js/routine.js"></script>
 <script src="js/home.js"></script>
 <script src="js/main.js"></script>
 </body>

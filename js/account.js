@@ -144,6 +144,7 @@ function startSession(user){
     renderAcctBtn();
     if(typeof rmFlushPractice==="function") rmFlushPractice(); /* F2: a practice time saved while offline */
     if(typeof plSync==="function") plSync(); /* F3: the practice log */
+    if(typeof msSync==="function") msSync(); /* F6: drill scores (measurements) */
     return {status:"ok",email,before};
   })();
   sessionRun=run;
