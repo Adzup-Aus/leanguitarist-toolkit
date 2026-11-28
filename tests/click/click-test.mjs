@@ -59,6 +59,8 @@ async function makeWorker() {
     // every load starts as a new player on a new phone, so one trial's saved choices never change the next
     try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
     window.__ct = { sounds: 0, opened: [], media: 0 };
+    // remove Netlify's preview toolbar (an iframe over the bottom bar on preview addresses)
+    new MutationObserver(() => document.querySelectorAll('iframe[src*="netlify.com"]').forEach(f => { const box = f.closest('body > *') || f; box.remove(); })).observe(document, { childList: true, subtree: true });
     const s = AudioScheduledSourceNode.prototype.start; AudioScheduledSourceNode.prototype.start = function (...a) { window.__ct.sounds++; return s.apply(this, a); };
     const mp = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function (...a) { window.__ct.media++; return mp.apply(this, a); };
     window.open = (u) => { window.__ct.opened.push(String(u)); return null; };
@@ -76,6 +78,8 @@ async function makeWorker() {
       return top;
     };
   });
+  // Netlify's own preview toolbar (an iframe over the bottom bar on preview addresses) is not part of the app
+  await ctx.route(/\/\.netlify\/scripts\/cdp|app\.netlify\.com\/cdp/, route => route.abort());
   // Nothing leaves for Supabase except reads: no sign-in email, no saved rows, no error rows
   await ctx.route(/supabase\.co\//, route => {
     const req = route.request(); const u = req.url();
