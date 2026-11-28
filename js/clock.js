@@ -5,7 +5,8 @@
    (in a Web Worker where possible, so a background tab does not slow it)
    wakes every 25 ms and books every tick that falls in the next 250 ms at its
    exact audio time. Sounds are started at tick.time, so they land
-   on the sample whatever the page is doing.
+   on the sample whatever the page is doing. A tick whose time has already
+   passed (by more than 5 ms) is skipped on the beat grid, never played late.
 
    const clock = LGClock.create({
      bpm: 90,            // beats a minute (20 to 300)
@@ -43,6 +44,7 @@
   const WAKE_MS = 25;       // how often the scheduler wakes
   const START_DELAY = 0.06; // first tick this far after start()
   const HISTORY = 128;      // booked ticks kept for nearest()
+  const LATE_OK = 0.005;    // a tick at most this late is still booked (inaudible); later ones are skipped
 
   function audioContext(){
     if (typeof ensureAudio === "function") { ensureAudio(); return ctx; }   // core.js shared context
@@ -88,13 +90,15 @@
     function spt(){ return 60 / st.bpm / st.subdivision; }
     function book(){
       if (!st.running) return;
-      const until = c.currentTime + LOOKAHEAD;
-      // If the page was frozen (phone locked, tab put to sleep), skip ahead
-      // rather than play a burst of late clicks.
-      if (st.next < c.currentTime - 0.05) {
-        const skip = Math.ceil((c.currentTime - st.next) / spt());
+      const now = c.currentTime, until = now + LOOKAHEAD;
+      // Never book a tick that is already past (more than LATE_OK): after a
+      // stall (busy page, phone locked, tab asleep) skip the missed ticks on
+      // the same grid rather than play them late. Count and step with one spt.
+      if (st.next < now - LATE_OK) {
+        const s = spt();
+        const skip = Math.ceil((now - LATE_OK - st.next) / s);
         for (let i = 0; i < skip; i++) advance();
-        st.next += skip * spt();
+        st.next += skip * s;
       }
       while (st.next < until) {
         if (st.pendingSub && st.sub === 0) { st.subdivision = st.pendingSub; st.pendingSub = 0; }

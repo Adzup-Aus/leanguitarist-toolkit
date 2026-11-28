@@ -123,11 +123,19 @@
       bpm > MAX ? "That's faster than " + MAX + ", so it's set to " + MAX + "." :
       n < 4 ? "Set to " + st.bpm + ". Tap a few more times to fine-tune." : "Set to " + st.bpm + " from your taps.";
   }
+  const holdStops = [];   // one per held button; closeMetronome() clears them all
   function holdRepeat(btn, fn){
-    let h = null, r = null;
-    const stopRep = () => { clearTimeout(h); clearInterval(r); h = r = null; };
-    btn.addEventListener("pointerdown", e => { e.preventDefault(); fn(); h = setTimeout(() => { r = setInterval(fn, 70); }, 420); });
-    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stopRep));
+    let h = null, r = null, pid = null;   // pid: the one pointer holding this button
+    const stopRep = () => { clearTimeout(h); clearInterval(r); h = r = null; pid = null; };
+    btn.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      if (pid !== null) return;   // a second finger on the same button is ignored
+      pid = e.pointerId;
+      fn(); h = setTimeout(() => { r = setInterval(fn, 70); }, 420);
+    });
+    ["pointerup", "pointercancel", "lostpointercapture", "pointerleave"].forEach(ev =>
+      btn.addEventListener(ev, e => { if (e.pointerId === pid) stopRep(); }));
+    holdStops.push(stopRep);
     btn.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } });
   }
 
@@ -144,7 +152,7 @@
   function toggle(){ (clock && clock.running) ? stop() : start(); }
 
   window.openMetronome = function(){ build(); $("metroModal").classList.add("show"); $("mPlay").focus({ preventScroll: true }); };
-  window.closeMetronome = function(){ stop(); const m = $("metroModal"); if (m) m.classList.remove("show"); };
+  window.closeMetronome = function(){ holdStops.forEach(f => f()); stop(); const m = $("metroModal"); if (m) m.classList.remove("show"); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("metroModal") && $("metroModal").classList.contains("show")) closeMetronome(); });
   window.LGMetronome = { open: window.openMetronome, close: window.closeMetronome, get clock(){ return clock; }, state: st };
 })();
