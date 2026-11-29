@@ -40,7 +40,7 @@ function svHit(idx,i){
 function svPanel(idx){
   if(svViewIdx===idx&&svView) return svView;
   document.querySelectorAll(".sv-panel").forEach(p=>{p.hidden=true;p.innerHTML="";});
-  if(svView){svView.destroy();svView=null;}
+  if(svView){svView.destroy();svView=null;} svStepCancel();
   const el=document.getElementById("svp-"+idx); if(!el||typeof LGStrumVis==="undefined") return null;
   const set=LGStrumVis.settings();
   el.innerHTML=`<canvas class="sv-canvas" aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>
@@ -75,6 +75,7 @@ function svStopRun(){
 function togglePattern(idx){
   const playingThis=!!(svRun&&svRun.idx===idx);
   seqStop();   /* stops a song's play button, and this pattern player too (seq.hl below) */
+  svStepCancel();   /* and Step strokes still queued */
   if(playingThis) return;
   ensureAudio();
   const p=PATTERNS[idx], view=svPanel(idx);
@@ -108,18 +109,27 @@ function svToggleSlow(idx){
 /* Step: one step of the pattern per tap, misses included (the pick swings past the strings
    without a sound, as the hand does), at the slow speed; the sound comes 0.15 s after the tap
    so the pick can be seen swinging in */
+/* Step sounds go through their own output, so Play, another pattern or a song's play button can
+   silence strokes still queued (svStepCancel); the timers that light their steps go with them */
+let svStepOut=null, svStepTimers=[], svStepEnd=0;
+function svStepCancel(){
+  svStepTimers.forEach(clearTimeout); svStepTimers=[]; svStepEnd=0;
+  if(svStepOut){ const g=svStepOut, r=g.context.currentTime; g.gain.cancelScheduledValues(r); g.gain.setValueAtTime(g.gain.value,r); g.gain.linearRampToValueAtTime(0,r+0.01); setTimeout(()=>{ try{g.disconnect();}catch(e){} },100); svStepOut=null; }
+}
 function svStep(idx){
-  if(svRun) seqStop();
+  seqStop();   /* stops a playing pattern or a song's play button */
   ensureAudio(); const view=svPanel(idx); const p=PATTERNS[idx];
   const spt=60/(patTempo[idx]/2)/2, n=svStepAt[idx]||0, d=p.steps[n%8];
-  /* a quick second tap waits until the first stroke is through the strings */
-  const t=Math.max(ctx.currentTime+0.15,(svStep._last||0)+spt*0.5+0.15); svStep._last=t;
+  /* a quick second tap waits until the stroke before it has come to rest past the strings */
+  const t=Math.max(ctx.currentTime+0.15,svStepEnd+0.15); svStepEnd=t+spt*0.5;
   const wait=Math.max(0,(t-ctx.currentTime)*1000);
-  if(d==="D")strum(selectedStrumChord,"down",t); else if(d==="U")strum(selectedStrumChord,"up",t,0.85); else if(d==="x")chuck(t);
+  if(!svStepOut){ svStepOut=ctx.createGain(); svStepOut.connect(master); }
+  const keep=master; master=svStepOut;   /* core.js sounds play into master */
+  try{ if(d==="D")strum(selectedStrumChord,"down",t); else if(d==="U")strum(selectedStrumChord,"up",t,0.85); else if(d==="x")chuck(t); } finally { master=keep; }
   if(view) view.once(t,n,spt,0.15);
+  svStepTimers.push(setTimeout(()=>{ if(!svRun) svHit(idx,n%8); },wait));   /* the step lights when it sounds */
   clearTimeout(svStep._h);
-  setTimeout(()=>{ if(!svRun) svHit(idx,n%8); },wait);   /* the step lights when it sounds */
-  svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },wait+Math.max(600,spt*1000));
+  svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },wait+Math.max(600,spt*1000)); svStepTimers.push(svStep._h);
   svStepAt[idx]=(n+1)%8;
 }
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) seqStop(); });
