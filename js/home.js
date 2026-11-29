@@ -50,6 +50,7 @@ function renderHome(){
       ${paused?`<button class="btn ghost hm-tick" onclick="setTimer(${HM_TIMER_MIN});renderHome()">Start over at ${HM_TIMER_MIN} minutes</button>`:""}
       ${t?`<button class="btn ghost hm-tick" onclick="hmTickToday(${pd})">&#10003; Tick day ${pd} done</button>`:""}
     </div>
+    ${typeof flTodayCard==="function"?flTodayCard():""}
     <div class="hm-stats">
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.streak.days}</b><span>day streak</span><small>${hmStreakLine(S.streak)}</small></button>
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.score.total}</b><span>campfire-ready score</span><small>out of 100</small></button>
@@ -128,4 +129,4 @@ function renderProgressCard(S){
 }
 
 /* js/core.js switchTab() calls this after a tab is shown. */
-function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); }
+function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); }
