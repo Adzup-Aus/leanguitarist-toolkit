@@ -178,7 +178,8 @@ function initSupabase(){
     sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{
       persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, flowType:"implicit"
     }});
-  }catch(e){ console.error("[auth] createClient failed",e); opsErr("sign-in: create client",e); sb=null; renderAcctBtn(); return; }
+  }catch(e){ console.error("[auth] createClient failed",e); opsErr("sign-in: create client",e); sb=null; renderAcctBtn();
+    document.documentElement.classList.remove("lg-pregate"); return; } /* no sign-in: the app stays open */
   renderAcctBtn();
   /* No stored session: show the gate now rather than waiting for INITIAL_SESSION, so
      the app is never usable signed out while sign-in starts up. A stored session waits
@@ -322,6 +323,7 @@ function syncGate(){
     if(open) el.setAttribute("inert",""); else el.removeAttribute("inert");
   });
   document.documentElement.classList.toggle("gated",open);
+  if(!open) document.documentElement.classList.remove("lg-pregate"); /* the head's pre-paint gate (index.html) */
   if(open&&mustSignIn()) stopToolsForGate();
 }
 (function(){ const g=document.getElementById("loginGate");
