@@ -189,8 +189,9 @@ function paPlay(){
   if(pa.playing) return;
   seqStop(); document.querySelectorAll(".play.playing").forEach(b=>{b.classList.remove("playing");b.innerHTML=PLAY_SVG;});
   paBuses(); pa.runCount=pa.countIn?8:0;
+  if(pa.sv) pa.sv.start(); /* picture first: the clock books the first steps as it starts */
   const clk=paClock(); pa.unsub=clk.onTick(paTick); clk.start({bpm:pa.bpm,subdivision:2});
-  pa.playing=true; paButtons(); pa.started=Date.now(); if(pa.sv) pa.sv.start();
+  pa.playing=true; paButtons(); pa.started=Date.now();
 }
 function paStop(){
   const clk=paClock(); if(pa.unsub){ pa.unsub(); pa.unsub=null; } if(pa.playing) clk.stop();

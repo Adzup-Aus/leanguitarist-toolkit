@@ -438,6 +438,17 @@ try {
     taps.push({ ok: lit === String(n) && (s1 > s0) === want && a !== b && !rest.playing && rest.rest === n + 0.5, txt: `${n + 1}:${per[n]} ${s1 > s0 ? 'sound' : 'silent'}${a !== b ? ', swings' : ', still'}, rests at ${rest.rest}` });
   }
   row(taps.every(x => x.ok), 'Strum: Step, one step per tap through a whole pattern', taps.map(x => x.txt).join('; '));
+  // Rock Drive (D D U D D D U D) strums the same way twice in a row: each Step still swings in from the
+  // incoming side and rests past the strings, and two quick taps both swing through, in order
+  await page.tap('#patbtn-2'); await sleep(300); await page.tap('#patbtn-2'); await sleep(200);
+  const ys = [];
+  for (let n = 0; n < 3; n++) { await page.tap('#svp-2 .sv-step'); await sleep(1300); ys.push(await page.evaluate(() => { svView.trace = []; svView.redraw(); const f = svView.trace.pop(); svView.trace = null; return { y: f[2], solo: svView.solo }; })); }
+  await page.evaluate(() => { svView.trace = []; });
+  await page.tap('#svp-2 .sv-step'); await sleep(30); await page.tap('#svp-2 .sv-step'); await sleep(1800);
+  const dbl = await page.evaluate(() => { const tr = svView.trace; svView.trace = null;
+    const steps = new Set(tr.filter(f => f[1] !== null).map(f => Math.round(f[1]))); return { frames: tr.length, swung: [...steps].sort((a, b) => a - b), rest: svView.rest }; });
+  row(ys[0].y > 0.9 && ys[1].y > 0.9 && ys[2].y < -0.9 && dbl.swung.includes(3) && dbl.swung.includes(4) && dbl.rest === 4.5, 'Strum: Step on a same-way pair (Rock Drive), and two quick taps',
+    `after D, D, U the pick rests at ${ys.map(f => f.y.toFixed(2)).join(', ')} (1 = past the high e, -1 = past the low E); two quick taps swung through steps ${dbl.swung.join(', ')} and rested at ${dbl.rest}`);
   await page.tap('#patbtn-0'); await sleep(400); r = await run(); const other = await page.evaluate(() => [!document.getElementById('svp-0').hidden, document.getElementById('svp-4').hidden]);
   row(r && r.idx === 0 && other[0] && other[1], 'Strum: Play on another pattern moves the picture there', `playing pattern ${r && r.idx}, its panel shown ${other[0]}, the old one closed ${other[1]}`);
   await page.evaluate(() => seqStop()); await sleep(100);
@@ -473,8 +484,8 @@ try {
   const pf1 = await pic('#paSv'); await sleep(170); const pf2 = await pic('#paSv');
   row(pa1.on && pa1.pos !== null && pa1.w > 0 && pf1 !== pf2, 'Play-along: strum picture moves with the song', `drawing ${pa1.on}, step ${pa1.pos === null ? 'none' : pa1.pos.toFixed(2)}, picture moved ${pf1 !== pf2}`);
   await page.tap('#paGo'); await sleep(200); const pl1 = await logged('playalong');
-  row(pl1 === pl0 + 1, 'Play-along: Stop logs the time as practice', `practice entries ${pl0} -> ${pl1}`);
-  await page.evaluate(() => closePlayAlong()); await sleep(100);
+  await page.evaluate(() => closePlayAlong()); await sleep(100); const pl2 = await logged('playalong');
+  row(pl1 === pl0 + 1 && pl2 === pl1, 'Play-along: Stop logs the time as practice, closing adds nothing', `practice entries ${pl0} -> ${pl1}, after closing ${pl2}`);
 
   // metronome: the picture shows only with a strum chosen
   const m0 = await logged('metronome');
@@ -487,8 +498,8 @@ try {
   await page.tap('#mPlay'); await sleep(1200); const mf1 = await pic('#mSv'); await sleep(170); const mf2 = await pic('#mSv');
   row(mf1 && mf1 !== mf2, 'Metronome: strum picture moves while it plays', 'picture moved ' + (mf1 !== mf2));
   await page.tap('#mPlay'); await sleep(200); const m1 = await logged('metronome');
-  row(m1 === m0 + 1, 'Metronome: Stop logs the time as practice', `practice entries ${m0} -> ${m1}`);
-  await page.evaluate(() => closeMetronome());
+  await page.evaluate(() => closeMetronome()); await sleep(100); const m2 = await logged('metronome');
+  row(m1 === m0 + 1 && m2 === m1, 'Metronome: Stop logs the time as practice, closing adds nothing', `practice entries ${m0} -> ${m1}, after closing ${m2}`);
 } catch (e) { row(false, 'Strum picture checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();

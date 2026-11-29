@@ -146,7 +146,8 @@
 
   function start(){
     seqStop();   // stop any strum pattern playing elsewhere
-    getClock().start(); started = Date.now(); if (sv) sv.start();
+    if (sv) sv.start();   // picture first: the clock books the first steps as it starts
+    getClock().start(); started = Date.now();
     $("mPlay").innerHTML = STOP_SVG + "<span>Stop</span>"; $("mPlay").setAttribute("aria-label", "Stop"); $("mPlay").classList.add("playing");
   }
   function stop(){

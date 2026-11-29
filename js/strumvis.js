@@ -80,6 +80,12 @@
     const i = Math.round(pp);
     return { y: s0 * Math.sin(w * f), down: s0 * Math.cos(w * f) >= 0, i, touch: hits(at(steps, i)) && !(same && f > 0.3 && f < 0.7) };
   }
+  /* one Step stroke on its own: half a swing in step n's direction, from the incoming side of the
+     strings (pp = n - 0.5) through them (n) to the far side (n + 0.5) */
+  function soloMotion(src, pp, n){
+    const s0 = dirOf(src, n) === "D" ? 1 : -1, a = Math.PI * Math.max(-0.5, Math.min(0.5, pp - n));
+    return { y: s0 * Math.sin(a), down: s0 > 0, i: n, touch: hits(at(src, n)) && Math.abs(pp - n) < 0.3 };
+  }
   function draw(v){
     const cv = v.canvas, r = window.devicePixelRatio || 1, w = cv.clientWidth;
     if (!w) return;
@@ -120,9 +126,11 @@
        (dirOf). From one step to the next it swings half a cycle when the direction changes
        (down, then up), and a whole cycle when it does not (down, then down): then it crosses
        the strings once more half way, lifted, the way the hand comes back up without strumming. */
-    const A = Math.min(sp * 4.1, cy - 18), mo = motion(kind, pp), y = cy + A * mo.y;   // the pick stays inside the picture
+    const solo = v.solo !== null && (live || v.rest !== null);   // a Step stroke, or resting after one
+    const A = Math.min(sp * 4.1, cy - 18), mo = solo ? soloMotion(kind, pp, v.solo) : motion(kind, pp), y = cy + A * mo.y;   // the pick stays inside the picture
     const x = neckLeft ? hx + w*0.2 : hx - w*0.2;
     const i = mo.i, d = kind(i), touch = mo.touch;
+    if (v.trace) v.trace.push([heardNow(), live ? pp : null, mo.y]);   // tests: what each drawn frame showed, and when
     g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,5]); g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(x, cy - A); g.lineTo(x, cy + A); g.stroke(); g.restore();
     const goingDown = mo.down;
@@ -135,7 +143,7 @@
 
     /* what was just heard, in words: the same step the count row lights (the pick's look
        above is set by the step it is nearest, so it fades as it swings into a miss) */
-    const hn = live ? Math.floor(pp) : i, hd = kind(hn);
+    const hn = solo ? v.solo : live ? Math.floor(pp) : i, hd = kind(hn);   // the step just played
     const txt = COUNT[modL(hn, L)] + "  " + label(hd);
     g.font = (compact ? "700 11px" : "700 13px") + " 'Open Sans', sans-serif";
     const tw = g.measureText(txt).width + 16, bx = neckLeft ? w*0.17 : w*0.83 - tw;
@@ -143,7 +151,7 @@
     g.fillStyle = hits(hd) ? C.ink : C.muted; g.textAlign = "left"; g.fillText(txt, bx + 8, compact ? 20 : 22);
 
     /* the count row */
-    const top = hS + 10, cur = live ? modL(pp, L) : -1, x0 = 8 + ((w - 16) - cw * L) / 2;
+    const top = hS + 10, cur = solo ? (live && pp >= v.solo ? modL(v.solo, L) : -1) : live ? modL(pp, L) : -1, x0 = 8 + ((w - 16) - cw * L) / 2;
     for (let n = 0; n < L; n++) {
       const cx = x0 + cw*n + cw/2, lit = n === cur, s = steps[n];
       g.fillStyle = lit ? C.red : C.soft; g.strokeStyle = lit ? C.red : C.line; g.lineWidth = 1;
@@ -159,31 +167,42 @@
     o = o || {};
     const v = {
       canvas, compact: !!o.compact, steps: fit(o.steps),
-      marks: [], playing: false, oneShot: false, rest: null, raf: 0,
+      marks: [], shots: [], solo: null, playing: false, oneShot: false, rest: null, raf: 0,
       /* where the pick is now, in eighth steps; null when nothing is playing */
       pos(){
+        if (v.oneShot) return v.shotPos();
         if (!v.playing || !v.marks.length) return null;
         const t = heardNow(); if (t === null) return null;
         let m = null;
         for (let k = v.marks.length - 1; k >= 0; k--) if (v.marks[k].time <= t) { m = v.marks[k]; break; }
         if (!m) return null;   // the first booked step has not been heard yet (count-in, start delay)
         const p = m.step + (t - m.time) / m.spt;
-        if (v.oneShot && p >= v.endStep) { v.rest = v.endStep; v.playing = false; v.oneShot = false; return null; }
         return Math.min(p, m.step + 1.5);   // after a stall the pick waits for the next booked step
       },
       mark(time, step, spt, what){
         if (!(spt > 0)) return;
         v.marks.push({ time, step, spt, what: (what === "D" || what === "U" || what === "x" || what === "-") ? what : undefined }); if (v.marks.length > 48) v.marks.shift();
       },
-      start(){ v.marks = []; v.playing = true; v.oneShot = false; v.rest = null; loop(); },
+      start(){ v.marks = []; v.shots = []; v.solo = null; v.playing = true; v.oneShot = false; v.rest = null; loop(); },
       stop(){ v.playing = false; v.oneShot = false; v.marks = []; v.rest = null; if (v.raf) cancelAnimationFrame(v.raf); v.raf = 0; draw(v); },
       /* Step: the pick swings in from where it rests (half a step before) in the `lead` seconds
          before the sound at `time`, crosses the strings at `time`, follows through at the
          pattern's speed and comes to rest past the strings, half a step after */
+      /* Taps queue (v.shots), so a quick second tap waits for the first stroke. Each stroke is its
+         own half swing in its strum's direction (draw() uses v.solo): from the incoming side of
+         the strings, through them at `time`, to rest on the far side. */
       once(time, step, spt, lead){
         lead = lead > 0 ? lead : 0.15;
-        v.marks = []; v.mark(time - lead, step - 0.5, lead * 2); v.mark(time, step, spt);
-        v.endStep = step + 0.5; v.playing = true; v.oneShot = true; v.rest = null; loop();
+        if (!v.oneShot) { v.marks = []; v.shots = []; }
+        v.shots.push({ time, step, spt, lead }); v.playing = true; v.oneShot = true; loop();
+      },
+      shotPos(){
+        const t = heardNow(); if (t === null) return null;
+        let k = -1; for (let j = v.shots.length - 1; j >= 0; j--) if (v.shots[j].time - v.shots[j].lead <= t) { k = j; break; }
+        if (k < 0) return null;   // the first stroke has not begun: the pick stays where it rests
+        const sh = v.shots[k]; v.solo = sh.step; v.rest = null;
+        if (k === v.shots.length - 1 && t - sh.time >= sh.spt * 0.5) { v.rest = sh.step + 0.5; v.playing = false; v.oneShot = false; v.shots = []; return null; }
+        return t < sh.time ? sh.step - 0.5 * (sh.time - t) / sh.lead : sh.step + Math.min(0.5, (t - sh.time) / sh.spt);
       },
       setSteps(steps){ v.steps = fit(steps || v.steps); draw(v); },
       /* what step n plays: what the caller said when it booked it, else the pattern */

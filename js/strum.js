@@ -93,7 +93,7 @@ function togglePattern(idx){
   svRun={idx,clock,started:Date.now()};
   seq={on:true,t:null,i:0,steps:[],bpm:svBpm(idx),hl:i=>{ if(i<0) svStopRun(); },id:"pat:"+idx};
   svButtons(idx,true);
-  clock.start(); if(view) view.start();
+  if(view) view.start(); clock.start();   /* picture first: clock.start() books the first steps at once */
 }
 function svTempo(idx,v){
   patTempo[idx]=+v; svBpmText(idx);
@@ -111,12 +111,15 @@ function svToggleSlow(idx){
 function svStep(idx){
   if(svRun) seqStop();
   ensureAudio(); const view=svPanel(idx); const p=PATTERNS[idx];
-  const n=svStepAt[idx]||0, d=p.steps[n%8], t=ctx.currentTime+0.15, spt=60/(patTempo[idx]/2)/2;
+  const spt=60/(patTempo[idx]/2)/2, n=svStepAt[idx]||0, d=p.steps[n%8];
+  /* a quick second tap waits until the first stroke is through the strings */
+  const t=Math.max(ctx.currentTime+0.15,(svStep._last||0)+spt*0.5+0.15); svStep._last=t;
+  const wait=Math.max(0,(t-ctx.currentTime)*1000);
   if(d==="D")strum(selectedStrumChord,"down",t); else if(d==="U")strum(selectedStrumChord,"up",t,0.85); else if(d==="x")chuck(t);
   if(view) view.once(t,n,spt,0.15);
-  clearTimeout(svStep._h); clearTimeout(svStep._h0);
-  svStep._h0=setTimeout(()=>{ if(!svRun) svHit(idx,n%8); },150);   /* the step lights when it sounds */
-  svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },150+Math.max(600,spt*1000));
+  clearTimeout(svStep._h);
+  setTimeout(()=>{ if(!svRun) svHit(idx,n%8); },wait);   /* the step lights when it sounds */
+  svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },wait+Math.max(600,spt*1000));
   svStepAt[idx]=(n+1)%8;
 }
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) seqStop(); });
