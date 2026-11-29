@@ -382,6 +382,14 @@ try {
 try {
   await fresh(page);
   await page.evaluate(() => switchTab('strum')); await sleep(300);
+  // on every step of every pattern the pick crosses the strings in the strum's own direction,
+  // and touches them only on a strum or a muted chk (some patterns strum down on an "and")
+  const dirs = await page.evaluate(() => { const bad = []; let n = 0;
+    PATTERNS.forEach(p => p.steps.forEach((d, i) => { const m = LGStrumVis.motion(p.steps, i); n++;
+      const want = d === 'D' ? true : d === 'U' ? false : null;
+      if ((want !== null && m.down !== want) || m.touch !== (d === 'D' || d === 'U' || d === 'x') || Math.abs(m.y) > 1e-9) bad.push(p.id + ' step ' + (i + 1)); }));
+    return { n, bad }; });
+  row(dirs.bad.length === 0, 'Strum picture: pick direction on every step of every pattern', dirs.bad.length ? 'wrong on ' + dirs.bad.join(', ') : `${dirs.n} steps: each strum crossed in its own direction, on the middle string, touching only on strums`);
   const pic = sel => page.evaluate(s => { const c = document.querySelector(s); return c && c.width ? c.toDataURL() : ''; }, sel);
   const logged = kind => page.evaluate(k => typeof plLoad === 'function' ? plLoad().filter(e => e.k === k).length : -1, kind);
   const run = () => page.evaluate(() => svRun ? { idx: svRun.idx, bpm: svRun.clock.bpm, running: svRun.clock.running } : null);

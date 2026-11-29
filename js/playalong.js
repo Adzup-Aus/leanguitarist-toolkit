@@ -221,7 +221,7 @@ function openPlayAlong(encK){
     +'<button class="paclose" onclick="closePlayAlong()" aria-label="Close">&times;</button></div>'
     +'<div class="pachords" id="paChords">'+pa.chords.map(c=>'<button class="pach" onclick="showChordPop(\''+esc(c)+'\')">'+esc(c)+'</button>').join("")+'</div>'
     +'<div class="pabeats" id="paBeats"><span>1</span><span>2</span><span>3</span><span>4</span></div>'
-    +'<canvas class="sv-canvas sv-compact" id="paSv" aria-label="Strum picture: the pick swings down on each beat and up on each and, touching the strings only on this song\'s strums"></canvas>'
+    +'<canvas class="sv-canvas sv-compact" id="paSv" aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>'
     +'<div class="pastatus" id="paStatus">One chord per bar of 4 beats. Strum along when the count-in ends.</div>'
     +'<button class="btn pago" id="paGo" onclick="paToggle()"></button>'
     +'<div class="patempo"><span>Slow</span><input type="range" min="50" max="140" step="1" value="'+pa.bpm+'" oninput="paSpeed(this.value)" aria-label="Speed"><span>Fast</span><b><span id="paBpm">'+pa.bpm+'</span> bpm</b></div>'

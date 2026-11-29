@@ -42,7 +42,7 @@ function svPanel(idx){
   if(svView){svView.destroy();svView=null;}
   const el=document.getElementById("svp-"+idx); if(!el||typeof LGStrumVis==="undefined") return null;
   const set=LGStrumVis.settings();
-  el.innerHTML=`<canvas class="sv-canvas" aria-label="Strum picture: the pick swings down on each beat and up on each and, and only touches the strings on the strums of this pattern"></canvas>
+  el.innerHTML=`<canvas class="sv-canvas" aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>
     <div class="sv-row">
       <button class="btn ghost sv-slow ${svSlow?"on":""}" aria-pressed="${svSlow}" onclick="svToggleSlow(${idx})">Slow: ${svSlow?"on":"off"}</button>
       <button class="btn ghost sv-step" onclick="svStep(${idx})">Step &rsaquo;</button>
@@ -51,7 +51,7 @@ function svPanel(idx){
       <div class="chips sv-views"><button class="chip ${set.view==="me"?"on":""}" data-v="me" onclick="svSet('view','me')">My view</button><button class="chip ${set.view==="mirror"?"on":""}" data-v="mirror" onclick="svSet('view','mirror')">Mirror</button></div>
       <div class="chips sv-hands"><button class="chip ${set.hand==="R"?"on":""}" data-v="R" onclick="svSet('hand','R')">Right-handed</button><button class="chip ${set.hand==="L"?"on":""}" data-v="L" onclick="svSet('hand','L')">Left-handed</button></div>
     </div>
-    <div class="sv-note">Copy the pick: it swings down on every beat and up on every &ldquo;and&rdquo;, and only touches the strings when the pattern strums. Slow plays at half speed; Step plays one strum per tap.</div>`;
+    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand, down or up through the strings on each strum, and passes over them (faded) where the pattern skips one. Slow plays at half speed; Step plays one strum per tap.</div>`;
   el.hidden=false; svViewIdx=idx;
   svView=LGStrumVis.create(el.querySelector("canvas"),{steps:PATTERNS[idx].steps});
   return svView;

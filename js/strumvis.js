@@ -1,5 +1,6 @@
-/* The strum picture: six strings seen from above and a pick that swings down on every
-   beat and up on every "and", like a strumming hand. It brushes the strings (and they
+/* The strum picture: six strings seen from above and a pick that keeps swinging like a
+   strumming hand: down through the strings on a down strum, up on an up strum, and lifted
+   over them when the hand comes back without strumming. It brushes the strings (and they
    shake) only when the pattern strums; on a missed strum it passes over them, faded,
    with "Miss: keep moving"; a muted strum ("x") gives a short "chk". A row of the 8
    steps with "1 & 2 & 3 & 4 &" lights the current one. Cliff chose this picture on
@@ -52,6 +53,9 @@
     g.beginPath(); g.moveTo(x-s*.32,y-s*.32); g.lineTo(x+s*.32,y+s*.32); g.moveTo(x+s*.32,y-s*.32); g.lineTo(x-s*.32,y+s*.32); g.stroke(); g.restore();
   }
   const handDir = i => i % 2 === 0 ? "D" : "U";   // down on the beat, up on the "and"
+  /* the way the pick crosses the strings on step n: the strum's own direction (some patterns
+     strum down on an "and" or up on a beat), else the hand's natural one (a miss, a muted chk) */
+  const dirOf = (steps, n) => { const d = steps[mod8(n)]; return d === "D" || d === "U" ? d : handDir(mod8(n)); };
   const hits = d => d === "D" || d === "U" || d === "x";
   const label = d => d === "D" ? "Down" : d === "U" ? "Up" : d === "x" ? "Chk (muted)" : "Miss: keep moving";
   const mod8 = n => ((Math.floor(n) % 8) + 8) % 8;
@@ -62,6 +66,14 @@
     arrow(g,x,y,s,d,lit ? "#fff" : (d === "U" ? C.blue : C.ink),1,false);
   }
 
+  /* where the pick is at step position pp: y from -1 (above the low E) to 1 (below the high e),
+     0 on the middle string; down: moving down; touch: brushing the strings; i: nearest step */
+  function motion(steps, pp){
+    const k0 = Math.floor(pp), f = pp - k0, d0 = dirOf(steps, k0), d1 = dirOf(steps, k0 + 1), s0 = d0 === "D" ? 1 : -1;
+    const same = d0 === d1, w = (same ? 2 : 1) * Math.PI;
+    const i = mod8(pp + 0.5);
+    return { y: s0 * Math.sin(w * f), down: s0 * Math.cos(w * f) >= 0, i, touch: hits(steps[i]) && !(same && f > 0.3 && f < 0.7) };
+  }
   function draw(v){
     const cv = v.canvas, r = window.devicePixelRatio || 1, w = cv.clientWidth;
     if (!w) return;
@@ -98,14 +110,16 @@
         g.fillText(names[j], neckLeft ? w - 4 : 4, y + 3); }
     }
 
-    /* the pick: y = sin(pi * step), so it crosses the middle string exactly on each step's time,
-       moving down on even steps (the beats) and up on odd ones (the "ands") */
-    const A = sp * 4.1, y = cy + A * Math.sin(Math.PI * pp);
+    /* the pick crosses the middle string exactly on each step's time, in that step's direction
+       (dirOf). From one step to the next it swings half a cycle when the direction changes
+       (down, then up), and a whole cycle when it does not (down, then down): then it crosses
+       the strings once more half way, lifted, the way the hand comes back up without strumming. */
+    const A = sp * 4.1, mo = motion(steps, pp), y = cy + A * mo.y;
     const x = neckLeft ? hx + w*0.2 : hx - w*0.2;
-    const i = mod8(pp + 0.5), d = steps[i], touch = hits(d);
+    const i = mo.i, d = steps[i], touch = mo.touch;
     g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,5]); g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(x, cy - A); g.lineTo(x, cy + A); g.stroke(); g.restore();
-    const goingDown = Math.cos(Math.PI * pp) >= 0;
+    const goingDown = mo.down;
     arrow(g, x + (neckLeft ? 28 : -28), y, compact ? 16 : 22, goingDown ? "D" : "U", touch ? (goingDown ? C.ink : C.blue) : C.ghost, touch ? 0.85 : 0.8, !touch);
     g.save(); g.translate(x, y); g.globalAlpha = touch ? 1 : 0.42; g.fillStyle = touch ? C.red : "#8d8378";
     const k = compact ? 0.8 : 1;
@@ -179,7 +193,7 @@
   function redrawAll(){ views.forEach(v => { if (!v.canvas.isConnected) views.delete(v); else { v.canvas._w = 0; draw(v); } }); }
   window.addEventListener("resize", redrawAll);
   window.LGStrumVis = {
-    create, COUNT,
+    create, COUNT, motion,
     settings(){ return Object.assign({}, cfg); },
     set(key, val){ if (key === "view") cfg.view = val === "mirror" ? "mirror" : "me"; if (key === "hand") cfg.hand = val === "L" ? "L" : "R"; save(); redrawAll(); }
   };

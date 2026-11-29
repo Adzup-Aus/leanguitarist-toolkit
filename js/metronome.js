@@ -73,7 +73,7 @@
       <div class="f5-label">Strum along</div>
       <div class="chips f5-chips" id="mStrum"></div>
       <div class="chips f5-chips" id="mChord"></div>
-      <canvas class="sv-canvas sv-compact" id="mSv" hidden aria-label="Strum picture: the pick swings down on each beat and up on each and, touching the strings only on the pattern's strums"></canvas>
+      <canvas class="sv-canvas sv-compact" id="mSv" hidden aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>
     </div>`;
     document.body.appendChild(m);
     m.addEventListener("click", e => { if (e.target === m) closeMetronome(); });
