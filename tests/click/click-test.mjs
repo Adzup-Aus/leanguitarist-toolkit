@@ -250,9 +250,13 @@ async function tryControl(p, scr, sname, c) {
   await f.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100);
   const e0 = p.__errs.length; p.__dialog = '';
   const a = await snap(p); const sa = await state(p);
-  await use(f.c, f.loc); await sleep(400);
+  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once
+  try { await use(f.c, f.loc); } catch (e) { if (!/Timeout|detached/.test(String(e))) throw e; const f2 = await locate(p, { key: c.key, n: c.n }); if (!f2) throw e; await use(f2.c, f2.loc); }
+  await sleep(400);
   const b = await snap(p); const sb = await state(p);
   let what = effect(a, b, sa, sb, p.__dialog), primed = '';
+  // a slider or a list the test moved itself proves nothing by its own new value: the app must react
+  if (['range', 'select-one'].includes(c.type) || c.tag === 'select') what = what.filter(w => w !== 'value changes');
   if (!what.length && !p.__errs.slice(e0).length) {
     // nothing changed: the control may already be at its setting (a filter already selected, a timer
     // already on 15 min, the capo already at 0). Use a neighbour in the same row first, then the control again.

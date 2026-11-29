@@ -61,7 +61,6 @@ jobs:
       run:
         working-directory: tests/click
     env:
-      GH_TOKEN: ${{ github.token }}
       PREVIEW: ${{ github.event.target_url }}
       SHA: ${{ github.event.sha }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -69,8 +68,13 @@ jobs:
       # The test code comes from main, never from the pull request: this job holds a token that can
       # write commit statuses, so it runs only trusted code, against the preview address Netlify gave
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
       - name: Mark the pull request's check as running
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh api repos/${{ github.repository }}/statuses/$SHA -f state=pending -f context="Click test (Netlify preview)" -f description="Clicking every control on $PREVIEW" -f target_url="$RUN"
       - uses: actions/setup-node@v4
         with:
@@ -83,6 +87,8 @@ jobs:
       - name: Report the result on the pull request (also when an earlier step broke, so it never stays pending)
         if: always()
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ steps.test.outcome }}" = "success" ]; then S=success; D="Every control works on the preview"; else S=failure; D="A control failed on the preview: see the table"; fi
           gh api repos/${{ github.repository }}/statuses/$SHA -f state=$S -f context="Click test (Netlify preview)" -f description="$D" -f target_url="$RUN"
