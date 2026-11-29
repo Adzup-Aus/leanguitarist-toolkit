@@ -21,7 +21,7 @@ function renderPatterns(){
       <div class="tempo"><span style="font-size:12px;color:var(--muted)">Slow</span>
         <input type="range" min="50" max="130" value="90" oninput="svTempo(${idx},this.value)">
         <span style="font-size:12px;color:var(--muted)">Fast</span>
-        <span style="font-size:12px;font-weight:700;width:54px;text-align:right"><span id="bpm-${idx}">90</span> bpm</span></div>
+        <span style="font-size:12px;font-weight:700;min-width:54px;text-align:right;white-space:nowrap"><span id="bpm-${idx}">90</span> bpm</span></div>
     </div>`;
   }).join("");
 }
@@ -31,7 +31,8 @@ let patTempo=PATTERNS.map(()=>90);
    stay together. It sits in core.js's `seq`, so whatever stops the old sequencer (a song's
    play button, the metronome, play-along) stops this too. Time played is logged as practice. */
 let svRun=null, svSlow=false, svView=null, svViewIdx=-1, svStepAt={};
-function svBpm(idx){ return svSlow?Math.round(patTempo[idx]/2):patTempo[idx]; }
+function svBpm(idx){ return svSlow?patTempo[idx]/2:patTempo[idx]; }   /* exact half: 51 plays at 25.5 */
+function svBpmText(idx){ const o=document.getElementById("bpm-"+idx); if(o) o.textContent=svSlow?patTempo[idx]+" \u2192 "+(patTempo[idx]/2):patTempo[idx]; }
 function svHit(idx,i){
   document.querySelectorAll(`.beat[data-p="${idx}"]`).forEach(b=>b.classList.remove("hit"));
   if(i>=0){const c=document.querySelector(`.beat[data-p="${idx}"][data-i="${i}"]`);if(c)c.classList.add("hit");}
@@ -51,7 +52,7 @@ function svPanel(idx){
       <div class="chips sv-views"><button class="chip ${set.view==="me"?"on":""}" data-v="me" onclick="svSet('view','me')">My view</button><button class="chip ${set.view==="mirror"?"on":""}" data-v="mirror" onclick="svSet('view','mirror')">Mirror</button></div>
       <div class="chips sv-hands"><button class="chip ${set.hand==="R"?"on":""}" data-v="R" onclick="svSet('hand','R')">Right-handed</button><button class="chip ${set.hand==="L"?"on":""}" data-v="L" onclick="svSet('hand','L')">Left-handed</button></div>
     </div>
-    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand, down or up through the strings on each strum, and passes over them (faded) where the pattern skips one. Slow plays at half speed; Step plays one strum per tap.</div>`;
+    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand, down or up through the strings on each strum, and passes over them (faded) where the pattern skips one. Slow plays at half speed; Step moves one step per tap, misses included, so you can see the hand keep moving.</div>`;
   el.hidden=false; svViewIdx=idx;
   svView=LGStrumVis.create(el.querySelector("canvas"),{steps:PATTERNS[idx].steps});
   return svView;
@@ -95,22 +96,27 @@ function togglePattern(idx){
   clock.start(); if(view) view.start();
 }
 function svTempo(idx,v){
-  patTempo[idx]=+v; const o=document.getElementById("bpm-"+idx); if(o) o.textContent=v;
+  patTempo[idx]=+v; svBpmText(idx);
   if(svRun&&svRun.idx===idx) svRun.clock.setBpm(svBpm(idx));
 }
 function svToggleSlow(idx){
   svSlow=!svSlow;
   document.querySelectorAll(".sv-slow").forEach(b=>{b.classList.toggle("on",svSlow);b.setAttribute("aria-pressed",String(svSlow));b.textContent="Slow: "+(svSlow?"on":"off");});
+  PATTERNS.forEach((p,i)=>svBpmText(i));   /* the speed shown says what plays: "70 → 35" */
   if(svRun) svRun.clock.setBpm(svBpm(svRun.idx));
 }
-/* Step: one strum per tap, swung through at the slow speed, then the pick rests */
+/* Step: one step of the pattern per tap, misses included (the pick swings past the strings
+   without a sound, as the hand does), at the slow speed; the sound comes 0.15 s after the tap
+   so the pick can be seen swinging in */
 function svStep(idx){
   if(svRun) seqStop();
   ensureAudio(); const view=svPanel(idx); const p=PATTERNS[idx];
-  const n=svStepAt[idx]||0, d=p.steps[n%8], t=ctx.currentTime+0.03, spt=60/Math.round(patTempo[idx]/2)/2;
+  const n=svStepAt[idx]||0, d=p.steps[n%8], t=ctx.currentTime+0.15, spt=60/(patTempo[idx]/2)/2;
   if(d==="D")strum(selectedStrumChord,"down",t); else if(d==="U")strum(selectedStrumChord,"up",t,0.85); else if(d==="x")chuck(t);
-  if(view) view.once(t,n,spt);
-  svHit(idx,n%8); clearTimeout(svStep._h); svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },600);
+  if(view) view.once(t,n,spt,0.15);
+  clearTimeout(svStep._h); clearTimeout(svStep._h0);
+  svStep._h0=setTimeout(()=>{ if(!svRun) svHit(idx,n%8); },150);   /* the step lights when it sounds */
+  svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },150+Math.max(600,spt*1000));
   svStepAt[idx]=(n+1)%8;
 }
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) seqStop(); });

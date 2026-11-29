@@ -16,7 +16,8 @@
                              `what` ("D", "U", "x" or "-") when the step plays something other
                              than the pattern (a song's last bar, say)
    v.start() / v.stop()      start drawing in time / stop and draw the resting picture
-   v.once(time, step, spt)   Step mode: one strum swung through, then the pick rests
+   v.once(time, step, spt[, lead])  Step: swing in during `lead` seconds (0.15), cross the strings
+                             at `time`, follow through and rest past them
    v.setSteps(steps), v.redraw(), v.destroy()
    LGStrumVis.settings()     {view:"me"|"mirror", hand:"R"|"L"} (this device only, lg_strumvis)
    LGStrumVis.set(key, val)  changes a setting and redraws every picture */
@@ -119,7 +120,7 @@
        (dirOf). From one step to the next it swings half a cycle when the direction changes
        (down, then up), and a whole cycle when it does not (down, then down): then it crosses
        the strings once more half way, lifted, the way the hand comes back up without strumming. */
-    const A = sp * 4.1, mo = motion(kind, pp), y = cy + A * mo.y;
+    const A = Math.min(sp * 4.1, cy - 18), mo = motion(kind, pp), y = cy + A * mo.y;   // the pick stays inside the picture
     const x = neckLeft ? hx + w*0.2 : hx - w*0.2;
     const i = mo.i, d = kind(i), touch = mo.touch;
     g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,5]); g.lineWidth = 1.5;
@@ -167,16 +168,23 @@
         for (let k = v.marks.length - 1; k >= 0; k--) if (v.marks[k].time <= t) { m = v.marks[k]; break; }
         if (!m) return null;   // the first booked step has not been heard yet (count-in, start delay)
         const p = m.step + (t - m.time) / m.spt;
-        if (v.oneShot && p >= m.step + 0.5) { v.rest = m.step + 0.5; v.playing = false; v.oneShot = false; return null; }
+        if (v.oneShot && p >= v.endStep) { v.rest = v.endStep; v.playing = false; v.oneShot = false; return null; }
         return Math.min(p, m.step + 1.5);   // after a stall the pick waits for the next booked step
       },
       mark(time, step, spt, what){
         if (!(spt > 0)) return;
         v.marks.push({ time, step, spt, what: (what === "D" || what === "U" || what === "x" || what === "-") ? what : undefined }); if (v.marks.length > 48) v.marks.shift();
       },
-      start(){ v.playing = true; v.oneShot = false; v.rest = null; loop(); },
+      start(){ v.marks = []; v.playing = true; v.oneShot = false; v.rest = null; loop(); },
       stop(){ v.playing = false; v.oneShot = false; v.marks = []; v.rest = null; if (v.raf) cancelAnimationFrame(v.raf); v.raf = 0; draw(v); },
-      once(time, step, spt){ v.marks = []; v.mark(time - spt * 0.5, step - 0.5, spt); v.playing = true; v.oneShot = true; v.rest = null; loop(); },
+      /* Step: the pick swings in from where it rests (half a step before) in the `lead` seconds
+         before the sound at `time`, crosses the strings at `time`, follows through at the
+         pattern's speed and comes to rest past the strings, half a step after */
+      once(time, step, spt, lead){
+        lead = lead > 0 ? lead : 0.15;
+        v.marks = []; v.mark(time - lead, step - 0.5, lead * 2); v.mark(time, step, spt);
+        v.endStep = step + 0.5; v.playing = true; v.oneShot = true; v.rest = null; loop();
+      },
       setSteps(steps){ v.steps = fit(steps || v.steps); draw(v); },
       /* what step n plays: what the caller said when it booked it, else the pattern */
       kindAt(n){ for (let k = v.marks.length - 1; k >= 0; k--) { const m = v.marks[k]; if (m.step === n && m.what !== undefined) return m.what; } return v.steps[modL(n, v.steps.length)]; },
@@ -188,7 +196,7 @@
       const f = () => {
         v.raf = 0;
         if (!v.canvas.isConnected) { views.delete(v); return; }
-        try { draw(v); } catch (e) { if (window.LGOps && LGOps.logError) LGOps.logError("strum picture", e); return; }
+        try { draw(v); } catch (e) { if (!v.failed && window.LGOps && LGOps.logError) LGOps.logError("strum picture", e); v.failed = true; }
         if (v.playing) v.raf = requestAnimationFrame(f);
       };
       v.raf = requestAnimationFrame(f);

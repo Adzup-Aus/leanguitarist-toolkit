@@ -408,8 +408,12 @@ try {
   await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 70; e.dispatchEvent(new Event('input')); }); await sleep(100);
   r = await run(); row(r && r.bpm === 70, 'Strum: speed slider while playing', 'set to 70, clock at ' + (r && r.bpm));
   await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();
-  const slowTxt = await page.locator('#svp-4 .sv-slow').innerText();
-  row(r && r.bpm === 35 && /on/.test(slowTxt), 'Strum: Slow on', `clock at ${r && r.bpm} (half of 70), button "${slowTxt}"`);
+  const slowTxt = await page.locator('#svp-4 .sv-slow').innerText(), slowBpm = await page.locator('#bpm-4').innerText();
+  row(r && r.bpm === 35 && /on/.test(slowTxt) && /35/.test(slowBpm), 'Strum: Slow on', `clock at ${r && r.bpm} (half of 70), button "${slowTxt}", speed shown "${slowBpm}"`);
+  await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 51; e.dispatchEvent(new Event('input')); }); await sleep(100);
+  const odd = await page.evaluate(() => ({ bpm: svRun.clock.bpm, spt: svRun.clock.secondsPerTick() }));
+  row(odd.bpm === 25.5 && Math.abs(odd.spt - 60 / 25.5 / 2) < 1e-9, 'Strum: Slow at an odd speed (51)', `clock at ${odd.bpm}, ${(odd.spt * 1000).toFixed(1)} ms a step (twice the ${(60 / 51 / 2 * 1000).toFixed(1)} ms at 51)`);
+  await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 70; e.dispatchEvent(new Event('input')); }); await sleep(100);
   await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();
   row(r && r.bpm === 70, 'Strum: Slow off', 'clock at ' + (r && r.bpm));
   const g0 = await pic('#svp-4 canvas'); await page.tap('#svp-4 .sv-views .chip[data-v="mirror"]'); await sleep(250);
@@ -421,14 +425,43 @@ try {
   row(set.hand === 'R' && set.view === 'me', 'Strum: Right-handed and My view', `${set.hand}, ${set.view}`);
   await sleep(600); await page.tap('#patbtn-4'); await sleep(250); r = await run(); const log1 = await logged('playalong');
   row(!r && log1 === log0 + 1, 'Strum: Stop logs the time as practice', `running ${!!r}, practice entries ${log0} -> ${log1}`);
-  const s0 = await page.evaluate(() => window.__ct.sounds);
-  await page.tap('#svp-4 .sv-step'); await sleep(120); const st1 = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="4"]')].map(b => b.dataset.i).join());
-  await sleep(700); await page.tap('#svp-4 .sv-step'); await sleep(120); const st2 = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="4"]')].map(b => b.dataset.i).join());
-  const s1 = await page.evaluate(() => window.__ct.sounds);
-  row(st1 === '0' && st2 === '1' && s1 > s0, 'Strum: Step plays one strum per tap', `lit step ${st1} then ${st2}, sounds started ${s1 - s0}`);
+  // Step through the whole Percussive Strum (D - x U D - x U): each tap lights its step and sounds
+  // only when the step strums (a muted x too); the pick swings in, through the strings, and rests past them
+  await page.tap('#patbtn-5'); await sleep(300); await page.tap('#patbtn-5'); await sleep(200);
+  const per = await page.evaluate(() => PATTERNS[5].steps); const taps = [];
+  for (let n = 0; n < 8; n++) {
+    const s0 = await page.evaluate(() => window.__ct.sounds);
+    await page.tap('#svp-5 .sv-step'); await sleep(40); const a = await pic('#svp-5 canvas'); await sleep(80); const b = await pic('#svp-5 canvas');
+    await sleep(160); const lit = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="5"]')].map(x => x.dataset.i).join());
+    await sleep(900); const rest = await page.evaluate(() => ({ playing: svView.playing, rest: svView.rest })); const s1 = await page.evaluate(() => window.__ct.sounds);
+    const want = per[n] !== '-';
+    taps.push({ ok: lit === String(n) && (s1 > s0) === want && a !== b && !rest.playing && rest.rest === n + 0.5, txt: `${n + 1}:${per[n]} ${s1 > s0 ? 'sound' : 'silent'}${a !== b ? ', swings' : ', still'}, rests at ${rest.rest}` });
+  }
+  row(taps.every(x => x.ok), 'Strum: Step, one step per tap through a whole pattern', taps.map(x => x.txt).join('; '));
   await page.tap('#patbtn-0'); await sleep(400); r = await run(); const other = await page.evaluate(() => [!document.getElementById('svp-0').hidden, document.getElementById('svp-4').hidden]);
   row(r && r.idx === 0 && other[0] && other[1], 'Strum: Play on another pattern moves the picture there', `playing pattern ${r && r.idx}, its panel shown ${other[0]}, the old one closed ${other[1]}`);
   await page.evaluate(() => seqStop()); await sleep(100);
+
+  // whatever stopped the old pattern player still stops it, and each run logs once
+  const stops = [];
+  for (const [what, act] of [['a song\'s Play', "document.querySelector('#songList .play') ? 0 : 0; switchTab('songs'); document.querySelector('#songList .play').click()"],
+                             ['the metronome\'s Play', "openMetronome(); document.getElementById('mPlay').click()"],
+                             ['play-along\'s Play', "openPlayAlong(encodeURIComponent(songKey(SONGS[0]))); paPlay()"]]) {
+    await page.evaluate(() => { switchTab('strum'); }); await sleep(150);
+    const before = await logged('playalong');
+    await page.evaluate(() => togglePattern(2)); await sleep(1300);
+    await page.evaluate(a => eval(a), act); await sleep(300);
+    const after = await page.evaluate(() => ({ run: !!svRun, lit: document.querySelectorAll('.beat.hit[data-p="2"]').length }));
+    stops.push({ ok: !after.run && after.lit === 0 && (await logged('playalong')) >= before + 1, txt: `${what}: pattern ${after.run ? 'still playing' : 'stopped'}` });
+    await page.evaluate(() => { seqStop(); if (typeof closeMetronome === 'function') closeMetronome(); if (typeof closePlayAlong === 'function') closePlayAlong(); document.querySelectorAll('.play.playing').forEach(b => b.click()); }); await sleep(150);
+  }
+  row(stops.every(x => x.ok), 'Strum: a song, the metronome and play-along each stop a playing pattern', stops.map(x => x.txt).join('; '));
+
+  // the view and hand stay after a reload
+  await page.evaluate(() => { LGStrumVis.set('view', 'mirror'); LGStrumVis.set('hand', 'L'); });
+  await fresh(page); const kept = await page.evaluate(() => LGStrumVis.settings());
+  row(kept.view === 'mirror' && kept.hand === 'L', 'Strum picture: Mirror and Left-handed kept after a reload', `${kept.view}, ${kept.hand}`);
+  await page.evaluate(() => { LGStrumVis.set('view', 'me'); LGStrumVis.set('hand', 'R'); });
 
   // play-along: the small picture under the chord boxes, in time with the song's own pattern
   const k = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
@@ -448,8 +481,8 @@ try {
   await page.tap('#mStrum button[data-p=""]'); await sleep(100);
   const hid = await page.evaluate(() => document.getElementById('mSv').hidden);
   await page.tap('#mStrum button[data-p="Folk"]'); await sleep(100);
-  const vis = await page.evaluate(() => !document.getElementById('mSv').hidden && document.getElementById('mSv').clientWidth > 0);
-  row(hid && vis, 'Metronome: strum picture only with a strum on', `hidden with clicks only ${hid}, shown with Folk Roll ${vis}`);
+  const vis = await page.evaluate(() => { const c = document.getElementById('mSv'); if (c.hidden || !c.clientWidth) return false; c.scrollIntoView({ block: 'end' }); const r = c.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; });
+  row(hid && vis, 'Metronome: strum picture only with a strum on', `hidden with clicks only ${hid}, shown with Folk Roll and scrolled fully into view ${vis}`);
   await page.tap('#mPlay'); await sleep(1200); const mf1 = await pic('#mSv'); await sleep(170); const mf2 = await pic('#mSv');
   row(mf1 && mf1 !== mf2, 'Metronome: strum picture moves while it plays', 'picture moved ' + (mf1 !== mf2));
   await page.tap('#mPlay'); await sleep(200); const m1 = await logged('metronome');
