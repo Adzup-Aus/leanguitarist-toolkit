@@ -416,7 +416,7 @@ try {
   const sheet = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none', href: a && a.href, target: a && a.target, text: document.getElementById('siBody').innerText }; });
   row(sheet.shown && sheet.href === 'https://offers.leanguitarist.com/club/' && sheet.target === '_blank' && sheet.text.includes(PRICE), 'Club: card opens the club sheet', `sheet ${sheet.shown ? 'open' : 'closed'}, Join goes to ${sheet.href} (${sheet.target})`);
   await p.tap('#fcJoin'); await sleep(300);
-  const went = await p.evaluate(() => ({ at: Number(localStorage.getItem('lg_club_checkout')) || 0, shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none' }));
+  const went = await p.evaluate(() => ({ at: ((() => { try { return JSON.parse(localStorage.getItem('lg_club_checkout')); } catch (_) { return null; } })() || {}).at || 0, shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none' }));
   row(went.at > 0 && !went.shown, 'Club: Join for $1 notes the trip to the club page and closes the sheet', `noted ${went.at ? 'yes' : 'no'}, sheet ${went.shown ? 'still open' : 'closed'}`);
   await p.evaluate(() => localStorage.removeItem('lg_club_checkout'));
 
@@ -451,17 +451,29 @@ try {
   row(was && h.includes('Join the Lean Guitarist Club'), 'Club: club_until passes while the app stays open, locks on the dot', `member ${was} -> card: ${h.slice(0, 40)}`);
 
   clubRow = null; await signIn();
-  await p.evaluate(() => { LGClub.cfg.pollMs = 400; LGClub.cfg.pollForMs = 2500; localStorage.setItem('lg_club_checkout', String(Date.now())); });
+  await p.evaluate(() => { LGClub.cfg.pollMs = 400; LGClub.cfg.pollForMs = 2500; localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })); });
   await back(); await sleep(300); h = await home();
   const waitTxt = h;
   clubRow = { club_until: iso(7 * 864e5), club_status: 'trial' }; await sleep(1200); h = await home();
   row(/on its way/.test(waitTxt) && /checking every 20 seconds/i.test(waitTxt) && h.includes("You're in the Lean Guitarist Club"), 'Club: back from the club page, "on its way", then open when access arrives', `${waitTxt.slice(0, 60)} -> ${h.slice(0, 50)}`);
-  clubRow = null; await signIn(); await p.evaluate(() => localStorage.setItem('lg_club_checkout', String(Date.now()))); await back(); await sleep(3500); h = await home();
+  clubRow = null; await signIn(); await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' }))); await back(); await sleep(3500); h = await home();
   row(/up to 30 minutes/.test(h), 'Club: still not there after the checks, "it can take up to 30 minutes"', h.slice(0, 110));
   await p.tap('#t-home .fc-wait .fc-btn'); await sleep(400);
   const t = await p.evaluate(() => document.getElementById('toast').textContent);
   row(/30 minutes|in the club/.test(t), 'Club: Check again', `says "${t}"`);
 
+  // (outside check round 1) the waiting card never sticks: another player signing in on the phone, or a trip
+  // older than 30 minutes, brings the Join card back
+  await p.evaluate(async () => { sbUser = { id: 'click-test-user-2', email: 'click-test-2@example.com' }; accessOk = true; await LGClub.onReturn(); await new Promise(r => setTimeout(r, 300)); renderHome(); });
+  h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h), 'Club: another player signs in on the phone: no waiting card, Join shows', h.slice(0, 70));
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 31 * 60000, user: 'click-test-user' })));
+  await back(); await sleep(600); h = await home();
+  const tripGone = await p.evaluate(() => localStorage.getItem('lg_club_checkout'));
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !tripGone, 'Club: a trip to the club page over 30 minutes ago: Join shows, trip cleared', h.slice(0, 70));
+  clubRow = { club_until: iso(40 * 864e5), club_status: 'active' }; await signIn(); h = await home();
+  row(h.includes("You're in the Lean Guitarist Club"), 'Club: membership 40 days ahead (past the browser timer limit) shows open', h.slice(0, 80));
   await p.evaluate(() => { sbUser = null; accessOk = false; renderHome(); }); h = await home();
   row(h.includes('Already a member? Sign in') && !(await p.evaluate(() => LGClub.isMember())), 'Club: signed out again, the card asks to sign in or join', h.slice(0, 60));
   await p.unroute(/\/rest\/v1\/access\?.*club_until/);

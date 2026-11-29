@@ -16,40 +16,60 @@ const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the
 
 const LGClub=(()=>{
   /* until: ms since 1970 or null; forUser: the user id the read was for */
-  let until=null, status=null, forUser="", reading=null, timer=null;
-  let pollTimer=null, waiting=null; /* waiting: {since, slow} while access is on its way */
+  let until=null, status=null, forUser="", reading=null, readingFor="", timer=null;
+  /* shown: what the screen last drew, so a lapse is redrawn even when the row is unchanged */
+  let shown={member:false, until:null, status:null, user:""};
+  let pollTimer=null, waiting=null; /* waiting: {since, slow, user} while access is on its way */
   const subs=[];
   const cfg={pollMs:20000, pollForMs:180000};
+  const DAY=864e5;
 
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && sbUser && accessOk); }
+  function uidNow(){ return signedIn()?sbUser.id:""; }
   function mine(){ return signedIn() && forUser===sbUser.id; }
   function isMember(){ return mine() && until!=null && until>Date.now(); }
-  function emit(){ subs.forEach(fn=>{ try{ fn(); }catch(e){ opsErr("club: redraw",e); } }); }
-  function set(u,s,uid){
-    const was=isMember(), wasUntil=until, wasStatus=status;
-    until=u; status=s; forUser=uid||"";
-    /* locks again on the dot when club_until passes while the app stays open */
-    if(timer){ clearTimeout(timer); timer=null; }
-    if(isMember()){ const ms=until-Date.now(); if(ms<2147000000) timer=setTimeout(()=>{ timer=null; emit(); },ms+500); }
-    if(isMember()) stopWaiting(false);
-    if(was!==isMember() || wasUntil!==until || wasStatus!==status) emit();
+  function emit(){
+    shown={member:isMember(), until, status, user:uidNow()};
+    subs.forEach(fn=>{ try{ fn(); }catch(e){ opsErr("club: redraw",e); } });
   }
-  /* Reads club_until and club_status for the signed-in player. Resolves to isMember(). */
+  function changed(){ return shown.member!==isMember() || shown.until!==until || shown.status!==status || shown.user!==uidNow(); }
+  /* Locks again on the dot when club_until passes while the app stays open. Long
+     waits are split into steps of a day at most (browsers cap a timer near 24.8 days). */
+  function arm(){
+    if(timer){ clearTimeout(timer); timer=null; }
+    if(!isMember()) return;
+    const ms=until-Date.now();
+    timer=setTimeout(()=>{ timer=null; if(isMember()) arm(); else emit(); }, Math.min(ms+500, DAY));
+  }
+  function set(u,s,uid){
+    if(uid!==forUser && waiting && waiting.user!==uid) stopWaiting(false); /* another player now */
+    until=u; status=s; forUser=uid||"";
+    arm();
+    if(isMember()) stopWaiting(false);
+    if(changed()) emit();
+  }
+  /* Reads club_until and club_status for the signed-in player. Resolves to isMember().
+     One read at a time per player; a read for a player who has since signed out is dropped. */
   function refresh(){
-    if(!signedIn()){ if(until!=null||status!=null||forUser) set(null,null,""); return Promise.resolve(false); }
-    if(reading) return reading;
+    if(!signedIn()){
+      if(waiting) stopWaiting(false);
+      if(until!=null||status!=null||forUser) set(null,null,"");
+      else if(changed()) emit();
+      return Promise.resolve(false);
+    }
     const uid=sbUser.id, email=String(sbUser.email||"").trim().toLowerCase();
-    reading=(async()=>{
+    if(reading && readingFor===uid) return reading;
+    const r=(async()=>{
       opsCost("club: read access");
       let res;
       try{ res=await sb.from("access").select("club_until,club_status").eq("email",email).maybeSingle(); }catch(e){ res={error:e}; }
-      if(!sbUser||sbUser.id!==uid) return false;
+      if(!signedIn()||sbUser.id!==uid) return false;
       if(res.error){
         /* 42703: the club columns are not on the table yet. That is "not in the club", not an error. */
         if(String(res.error.code||"")==="42703"){ set(null,null,uid); return false; }
         opsErr("club: read access",res.error);
         /* keep what we knew; isMember() still stops at club_until */
-        if(forUser!==uid) set(null,null,uid);
+        if(forUser!==uid) set(null,null,uid); else if(changed()) emit();
         return isMember();
       }
       const row=res.data||{};
@@ -58,43 +78,52 @@ const LGClub=(()=>{
       set(isNaN(t)?null:t, st, uid);
       return isMember();
     })();
-    const r=reading; r.finally(()=>{ if(reading===r) reading=null; });
+    reading=r; readingFor=uid;
+    r.finally(()=>{ if(reading===r){ reading=null; readingFor=""; } });
     return r;
   }
 
-  /* ---------- after the player went to the club page ---------- */
-  function wentToCheckout(){ try{ localStorage.setItem(CLUB_CHECKOUT_KEY,String(Date.now())); }catch(_){} }
-  function checkoutAt(){ let t=0; try{ t=Number(localStorage.getItem(CLUB_CHECKOUT_KEY))||0; }catch(_){} return t; }
+  /* ---------- after the player went to the club page ----------
+     The trip is kept with the player who made it ("" when signed out), for 30 minutes. */
+  function wentToCheckout(){ try{ localStorage.setItem(CLUB_CHECKOUT_KEY,JSON.stringify({at:Date.now(), user:uidNow()})); }catch(_){} }
+  function trip(){
+    let t=null; try{ t=JSON.parse(localStorage.getItem(CLUB_CHECKOUT_KEY)); }catch(_){}
+    if(typeof t==="number") t={at:t, user:""};
+    return t&&t.at?t:null;
+  }
   function clearCheckout(){ try{ localStorage.removeItem(CLUB_CHECKOUT_KEY); }catch(_){} }
   /* Back from the club page: "on its way", checking every 20 seconds for about
      3 minutes, then "it can take up to 30 minutes". */
   function startWaiting(){
     if(isMember()){ clearCheckout(); return; }
-    if(!waiting) waiting={since:Date.now(), slow:false};
+    if(!waiting) waiting={since:Date.now(), slow:false, user:uidNow()};
     if(!pollTimer) pollTimer=setInterval(tick,cfg.pollMs);
     emit();
   }
   function tick(){
     if(!waiting) return;
+    if(!signedIn()||sbUser.id!==waiting.user){ stopWaiting(); return; }
     if(Date.now()-waiting.since>=cfg.pollForMs){
       if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
       waiting.slow=true; emit(); return;
     }
-    if(signedIn()) refresh();
+    refresh();
   }
   function stopWaiting(redraw){
     if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
     const had=!!waiting; waiting=null; clearCheckout();
     if(had && redraw!==false) emit();
   }
-  /* Coming back to the app: read the club again, and start waiting if the
-     player left for the club page in the last 30 minutes. */
+  /* Coming back to the app: read the club again. A trip to the club page in the
+     last 30 minutes by this player (or made signed out) shows "on its way";
+     an older trip, or another player's, ends it and the Join card returns. */
   function onReturn(){
     if(document.visibilityState==="hidden") return;
-    const at=checkoutAt();
-    const back=at && Date.now()-at<30*60000;
-    if(at && !back) clearCheckout();
-    refresh().then(m=>{ if(back && !m) startWaiting(); else if(m) stopWaiting(); });
+    const t=trip(), me=uidNow();
+    const back=!!t && Date.now()-t.at<30*60000 && (!t.user || t.user===me) && !!me;
+    if(t && !back && (Date.now()-t.at>=30*60000 || (t.user && t.user!==me))) clearCheckout();
+    if(!back && waiting) stopWaiting();
+    refresh().then(m=>{ if(m) stopWaiting(); else if(back) startWaiting(); });
   }
   document.addEventListener("visibilitychange",onReturn);
   window.addEventListener("pageshow",e=>{ if(e.persisted) onReturn(); });
@@ -106,7 +135,7 @@ const LGClub=(()=>{
     /* the end date even after it passed, for the account screen */
     endDate:()=>mine()&&until!=null?new Date(until):null,
     status:()=>mine()?status:null,
-    waiting:()=>waiting?{slow:waiting.slow}:null,
+    waiting:()=>waiting&&waiting.user===uidNow()?{slow:waiting.slow}:null,
     onChange:fn=>{ subs.push(fn); }
   };
 })();
