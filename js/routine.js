@@ -83,6 +83,10 @@ let rt=null, rtH=null, rtStrumClock=null;
    or no heartbeat for 15 seconds) or when the player taps a control in it. */
 const RT_TAB=Math.random().toString(36).slice(2)+Date.now().toString(36), RT_STALE=15000;
 function rtOwner(){ return !!(rt && rt.owner===RT_TAB); }
+/* The owner tab is still there: it wrote a heartbeat lately, or it is hidden (a tab in
+   the background or a locked phone may not run its timers, but it is not closed:
+   closing releases the run). A hidden owner silent for over 10 minutes counts as gone. */
+function rtOwnerLive(r){ const age=Date.now()-((r&&r.hb)||0); return !!(r && r.owner && (age<=RT_STALE || (r.hidden && age<=600000))); }
 /* Before any control acts: read the latest run and take ownership of it. */
 function rtClaim(){ const r=rtLoad(); if(r) rt=r; if(rt) rt.owner=RT_TAB; }
 function rtLoad(){ try{ const r=JSON.parse(localStorage.getItem(RT_KEY)); return r&&Array.isArray(r.counted)&&r.counted.length===RT_STEPS.length?r:null; }catch(_){ return null; } }
@@ -172,11 +176,12 @@ function rtLoop(){
   if(rtH) clearInterval(rtH);
   let shown=-1, shownStep=rt?rt.step:-1;
   rtH=setInterval(()=>{
-    if(!rtRunning()){ clearInterval(rtH); rtH=null; return; }
+    if(!rtRunning()){ clearInterval(rtH); rtH=null; rtStopStrum(); return; }
     if(!rtOwner()){
       /* another tab owns the run: show it, and take it over if that tab has gone */
-      if(!rt.owner || Date.now()-(rt.hb||0)>RT_STALE){ rtClaim(); rt.hb=Date.now(); rtSave(); }
+      if(!rtOwnerLive(rt)){ rtClaim(); rt.hidden=false; rt.hb=Date.now(); rtSave(); }
       else { const o=rtState(rt,Date.now());
+        if(o.done){ rtFinish(); return; } /* the run ran out while its owner is away: end it here */
         if(o.step!==shownStep){ shownStep=o.step; rtRender(); rtHomeRefresh(); }
         if(o.left!==shown){ shown=o.left; const c=document.getElementById("rtClock"); if(c) c.textContent=rtFmt(o.left); rtHomeTick(o); }
         return; }
@@ -228,6 +233,7 @@ function rtStepBody(i,P){
 function rtRender(){
   const box=document.getElementById("routineBox"); if(!box) return;
   if(!rt){
+    rtStopStrum();
     const P=rtPlan(rtPlanDay());
     box.innerHTML=`<div class="card f6-intro"><div class="k">${P.day?`Day ${P.day} of 21`:"All 21 days done"} &middot; 10 minutes</div><h3>${esc(P.task[0])}</h3>
       <ol class="f6-list">${RT_STEPS.map((s,i)=>`<li><b>${s.label}</b><span>${rtStepLine(i,P)}</span><em>${s.secs/60} min</em></li>`).join("")}</ol>
@@ -236,6 +242,8 @@ function rtRender(){
     return;
   }
   const s=rt.done?null:rtState(rt,Date.now()), P=rtRunPlan(), total=rtTotal(s?s.counted:rt.counted);
+  /* the strum sound plays only while this tab runs the routine on the strum step */
+  if(rtStrumClock&&rtStrumClock.running && !(s&&s.step===2&&rtRunning()&&rtOwner())) rtStopStrum();
   if(rt.done){
     const min=Math.round(total/60), tick=rt.day&&!practiceDone[rt.day];
     box.innerHTML=`<div class="card f6-result" id="rtDone"><div class="k">Routine done${rt.day?` &middot; day ${rt.day}`:""}</div><div class="f6-big">${min}</div><p>minute${min===1?"":"s"} practised, added to your streak and this week's minutes.</p>
@@ -257,7 +265,7 @@ function rtRender(){
 }
 function rtStepLine(i,P){
   const pairTxt=typeof drPairName==="function"?drPairName(P.pair):P.pair;
-  return i===0?"Every string, guitar in hand":i===1?pairTxt+", then the 1-minute drill":i===2?(P.pat?P.pat.name:"Strum")+" on "+P.chord:(P.song?P.song.title:esc(P.task[1]));
+  return i===0?"Every string, guitar in hand":i===1?pairTxt+", then the 1-minute drill":i===2?(P.pat?esc(P.pat.name):"Strum")+" on "+P.chord:(P.song?esc(P.song.title):esc(P.task[1]));
 }
 function rtTickDay(){ if(rt&&rt.day&&!practiceDone[rt.day]){ toggleDay(rt.day); if(typeof toast==="function") toast("Day "+rt.day+" ticked. Nice work"); } rtRender(); }
 
@@ -275,11 +283,15 @@ function rtHomeTick(s){ const el=document.getElementById("rtHomeLeft"); if(el) e
 function rtHomeRefresh(){ if(typeof renderHome==="function") renderHome(); }
 
 /* ============ START, CLOSE, COME BACK ============ */
-function rtFlush(){ if(!rtOwner()) return; if(rtRunning()){ rtSettle(); rt.hb=Date.now(); rtSave(); } else rtLog(); }
+function rtFlush(){ if(!rtOwner()) return; if(rtRunning()){ rtSettle(); rt.hb=Date.now(); rt.hidden=true; rtSave(); } else rtLog(); }
 /* The page is going away: log, then let go of the run so another open tab takes it over. */
 window.addEventListener("pagehide",()=>{ rtFlush(); if(rtOwner()){ rt.owner=null; rtSave(); } });
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){ rtFlush(); return; }
+  /* read the run again: another tab may have taken it over while this one was away */
+  const r=rtLoad(); rt=r; if(!rt){ rtStopStrum(); rtRender(); rtHomeRefresh(); return; }
+  if(rtRunning() && !rtOwner() && !rtOwnerLive(rt)) rtClaim();
+  if(rtOwner()){ rt.hidden=false; rt.hb=Date.now(); rtSave(); }
   if(rtRunning()){ if(!rtOwner()){ rtLoop(); rtRender(); return; } const s=rtState(rt,Date.now()); if(s.done) rtFinish(); else { rtSettle(); rtLoop(); rtRender(); rtHomeRefresh(); } }
 });
 /* Another tab changed the run: follow it. */
@@ -294,7 +306,7 @@ window.addEventListener("storage",e=>{
 (function(){
   rt=rtLoad();
   /* still counting in another open tab (it owns the run and wrote a heartbeat lately): just show it */
-  if(rtRunning() && rt.owner && rt.owner!==RT_TAB && Date.now()-(rt.hb||0)<=RT_STALE && rt.date===plToday()){ rtLoop(); rtRender(); return; }
+  if(rtRunning() && rt.owner!==RT_TAB && rtOwnerLive(rt) && rt.date===plToday()){ rtLoop(); rtRender(); return; }
   if(rtRunning()){ rt.owner=RT_TAB; rtSettle(Math.max(rt.stepAt,Math.min(Date.now(),rt.hb||rt.stepAt))); if(rt && !rt.done){ rt.stepAt=null; rtSave(); } }
   if(rt && rt.date!==plToday()){ rt=null; rtSave(); }
   rtRender();

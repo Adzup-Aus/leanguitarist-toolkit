@@ -118,13 +118,26 @@ document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==
 const DR_PAIR_KEY="lg_drill_pair";
 const dr={pair:DR_PAIRS.indexOf(LS.get(DR_PAIR_KEY,""))>=0?LS.get(DR_PAIR_KEY,""):"G-C",
   phase:"ready", /* ready, countin, run, done */
-  count:0, startAt:0, endAt:0, h:null, cin:[], fromRoutine:false, result:null};
+  count:0, startAt:0, endAt:0, h:null, cin:[], fromRoutine:false, result:null,
+  cov:0, seen:0, pd:0};
 const $dr=id=>document.getElementById(id);
 
 function drScores(){ return msView("drill"); }
 function drLeft(){ return dr.phase==="run" ? Math.max(0,Math.ceil((dr.endAt-Date.now())/1000)) : DR_SECONDS; }
 function drClockText(s){ return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
 function drInRoutine(){ return typeof rtRunning==="function" && rtRunning(); }
+/* Seconds of the minute that the routine was also counting (and so already logs):
+   sampled every tick, so a routine that ends or pauses part-way through the minute
+   leaves the rest to the drill, and no second goes into the practice log twice. */
+function drCover(){
+  if(dr.phase!=="run") return; const now=Math.min(Date.now(),dr.endAt);
+  if(now>dr.seen){ if(drInRoutine()) dr.cov+=now-dr.seen; dr.seen=now; }
+}
+/* Logs the drill's own practice time: the seconds played minus those the routine counted. */
+function drLogPlayed(played){
+  const own=Math.max(0,Math.round(played-dr.cov/1000));
+  if(own>0 && typeof plAdd==="function") plAdd("drill",own,null);
+}
 
 /* Opens the drill. pair: one of DR_PAIRS (optional). fromRoutine: show the way back. */
 function drillOpen(pair,fromRoutine){
@@ -154,18 +167,22 @@ function drStart(){
 }
 function drGo(){
   if(dr.phase!=="countin") return;
-  dr.phase="run"; dr.startAt=Date.now(); dr.endAt=dr.startAt+DR_SECONDS*1000;
+  dr.phase="run"; dr.startAt=Date.now(); dr.endAt=dr.startAt+DR_SECONDS*1000; dr.cov=0; dr.seen=dr.startAt;
   try{ ensureAudio(); LGClock.click(ctx.currentTime+0.02,"accent",master); }catch(_){}
   renderDrill();
   dr.h=setInterval(drTick,200);
 }
 function drTick(){
-  if(dr.phase!=="run") return;
+  if(dr.phase!=="run") return; drCover();
   if(Date.now()>=dr.endAt){ drFinish(); return; }
   const c=$dr("drBig"); if(c) c.textContent=drClockText(drLeft());
 }
+/* A change is counted on the finger going down (no wait for it to lift), or on the
+   button's click when no finger went down just before it: keyboard (Enter, Space),
+   screen readers and switch controls activate the button with a click only. */
 function drTap(e){
-  if(e){ if(e.type==="keydown"){ if(e.repeat||(e.key!==" "&&e.key!=="Enter")) return; } e.preventDefault(); }
+  if(e && e.type==="pointerdown"){ e.preventDefault(); dr.pd=Date.now(); }
+  else if(e && e.type==="click"){ e.preventDefault(); if(dr.pd && Date.now()-dr.pd<1000){ dr.pd=0; return; } }
   if(dr.phase!=="run") return;
   if(Date.now()>=dr.endAt){ drFinish(); return; } /* a tap after the minute is not counted */
   dr.count=Math.min(DR_MAX_CHANGES,dr.count+1);
@@ -174,20 +191,23 @@ function drTap(e){
 function drClearTimers(){ dr.cin.forEach(clearTimeout); dr.cin=[]; if(dr.h){ clearInterval(dr.h); dr.h=null; } }
 /* Stop before the minute is up: no score. The seconds played still count as practice. */
 function drCancel(quiet){
-  const wasRun=dr.phase==="run", played=wasRun?Math.min(DR_SECONDS,Math.round((Date.now()-dr.startAt)/1000)):0;
+  /* the minute is already up (Stop or leaving the tab just after it ended): it is a score */
+  if(dr.phase==="run" && Date.now()>=dr.endAt){ drFinish(); return; }
+  const wasRun=dr.phase==="run"; if(wasRun) drCover();
+  const played=wasRun?Math.min(DR_SECONDS,Math.round((Date.now()-dr.startAt)/1000)):0;
   drClearTimers(); dr.phase="ready"; dr.count=0;
-  if(played>0 && !drInRoutine() && typeof plAdd==="function") plAdd("drill",played,null);
+  if(played>0) drLogPlayed(played);
   if(!quiet){ renderDrill(); if(typeof toast==="function") toast(wasRun?"Stopped. No score saved for a part minute":"Stopped"); }
 }
 function drFinish(){
   if(dr.phase!=="run") return;
-  drClearTimers();
+  drCover(); drClearTimers();
   const n=dr.count, before=drScores(), verdict=drVerdict(before,dr.pair,n), prevBest=drBest(before,dr.pair);
   dr.phase="done";
   try{ ensureAudio(); if(typeof beep==="function") beep(); }catch(_){}
   /* a full minute is a score, 0 included */
   const saved=msAdd("drill",dr.pair,{changes:n,seconds:DR_SECONDS},null);
-  if(!drInRoutine() && typeof plAdd==="function") plAdd("drill",DR_SECONDS,null);
+  drLogPlayed(DR_SECONDS);
   dr.result={n, verdict, prevBest, saved:!!saved};
   renderDrill();
 }
@@ -241,7 +261,7 @@ function renderDrill(){
     <div class="card f6-bests"><b>Your bests</b>${DR_PAIRS.map(p=>{ const s=drSeries(scores,p); return `<button class="f6-bestrow ${p===dr.pair?"on":""}" ${busy?"disabled":""} onclick="drPick('${p}')"><span>${drPairName(p)}</span><span>${s.length?`<b>${drBest(scores,p)}</b> &middot; ${s.length} tr${s.length===1?"y":"ies"}`:"not tried yet"}</span></button>`; }).join("")}
       <p class="f6-note">${plSignedIn()?"Your scores are saved to your account and show on every device you sign in on.":"Your scores are saved on this device. Sign in to keep them on every device."}</p></div>`;
   const tap=$dr("drTap");
-  if(tap){ tap.addEventListener("pointerdown",drTap); tap.addEventListener("keydown",drTap); tap.addEventListener("click",e=>e.preventDefault()); }
+  if(tap){ tap.addEventListener("pointerdown",drTap); tap.addEventListener("click",drTap); }
 }
 
 /* Leaving the drill's tab while the minute runs stops it (no score). Coming back to
