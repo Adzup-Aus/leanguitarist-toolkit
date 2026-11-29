@@ -390,6 +390,12 @@ try {
       if ((want !== null && m.down !== want) || m.touch !== (d === 'D' || d === 'U' || d === 'x') || Math.abs(m.y) > 1e-9) bad.push(p.id + ' step ' + (i + 1)); }));
     return { n, bad }; });
   row(dirs.bad.length === 0, 'Strum picture: pick direction on every step of every pattern', dirs.bad.length ? 'wrong on ' + dirs.bad.join(', ') : `${dirs.n} steps: each strum crossed in its own direction, on the middle string, touching only on strums`);
+  // a 6-step bar (3 beats, for the song map) and a booked step that plays something else (a song's last bar)
+  const six = await page.evaluate(() => { const c = document.createElement('canvas'); c.style.width = '300px'; document.body.appendChild(c);
+    const v = LGStrumVis.create(c, { steps: ['D','-','D','U','D','U'] }); v.mark(1, 6, 0.3); v.mark(1.3, 7, 0.3, '-');
+    const r = { first: v.kindAt(6), over: v.kindAt(7), plain: v.kindAt(9), m6: LGStrumVis.motion(['D','-','D','U','D','U'], 6).down };
+    v.destroy(); c.remove(); return r; });
+  row(six.first === 'D' && six.over === '-' && six.plain === 'U' && six.m6 === true, 'Strum picture: 3 beats a bar, and a step marked as silent', `step 7 of a 6-step bar plays ${six.first}, a step marked silent plays "${six.over}", step 10 plays ${six.plain}`);
   const pic = sel => page.evaluate(s => { const c = document.querySelector(s); return c && c.width ? c.toDataURL() : ''; }, sel);
   const logged = kind => page.evaluate(k => typeof plLoad === 'function' ? plLoad().filter(e => e.k === k).length : -1, kind);
   const run = () => page.evaluate(() => svRun ? { idx: svRun.idx, bpm: svRun.clock.bpm, running: svRun.clock.running } : null);
