@@ -9,7 +9,8 @@
 //   node click-test.mjs live           app.leanguitarist.com, after every deploy and every morning
 //
 // Read only everywhere: the requests that would send a sign-in email or write to Supabase are
-// answered by the test itself and never leave the browser, and outside links are checked, not opened.
+// answered by the test itself (every write to any address is held back in the browser), and outside
+// links are checked, not opened.
 // Each line printed is one control and what it did; that table is the evidence a pull request or
 // report quotes (it is also written to the GitHub run summary). A control fails when clicking it
 // raises a script error or when nothing at all happens (no screen, sound, text or state change).
@@ -52,8 +53,11 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 let held = 0;
-async function makeWorker() {
-  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['microphone'] });
+const heldHosts = new Set();
+// The click pass runs with service workers blocked, so every request goes through the guard below
+// (a service worker's own requests can bypass it); the service worker is checked in its own tab.
+async function makeWorker({ sw = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['microphone'], serviceWorkers: sw ? 'allow' : 'block' });
   // Count sounds, opened windows and media plays, so a Play button that makes no sound is seen
   await ctx.addInitScript(() => {
     // every load starts as a new player on a new phone, so one trial's saved choices never change the next
@@ -80,13 +84,14 @@ async function makeWorker() {
   });
   // Netlify's own preview toolbar (an iframe over the bottom bar on preview addresses) is not part of the app
   await ctx.route(/\/\.netlify\/scripts\/cdp|app\.netlify\.com\/cdp/, route => route.abort());
-  // Nothing leaves for Supabase except reads: no sign-in email, no saved rows, no error rows
-  await ctx.route(/supabase\.co\//, route => {
+  // Fail closed: nothing but reads leaves the browser, to any address. Supabase's sign-in email and
+  // code check get a made-up answer; every other write (saves, error rows, analytics) gets an empty one
+  await ctx.route('**/*', route => {
     const req = route.request(); const u = req.url();
-    if (req.method() === 'GET' || req.method() === 'OPTIONS' || req.method() === 'HEAD') return route.continue();
-    held++;
-    if (/\/auth\/v1\/otp/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-    if (/\/auth\/v1\/verify/.test(u)) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 400, error_code: 'otp_expired', msg: MARK }) });
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return route.continue();
+    held++; heldHosts.add(new URL(u).host);
+    if (/supabase\.co\/auth\/v1\/otp/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    if (/supabase\.co\/auth\/v1\/verify/.test(u)) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 400, error_code: 'otp_expired', msg: MARK }) });
     return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
   });
   const page = await ctx.newPage();
@@ -117,7 +122,7 @@ async function controls(page) {
     const groups = {}; const out = [];
     for (const e of top) {
       const oc = (e.getAttribute('onclick') || '').replace(/\(.*$/s, '');
-      const key = [e.tagName.toLowerCase(), e.type || '', e.id || '', oc, (typeof e.className === 'string' ? e.className : '').replace(/\b(on|playing|active|show|done|sel|red)\b/g, '').trim().replace(/\s+/g, '.'), e.dataset && Object.keys(e.dataset).join(',')].join('|');
+      const key = [e.tagName.toLowerCase(), e.type || '', e.id || '', oc, (typeof e.className === 'string' ? e.className : '').replace(/\b(on|playing|active|show|done|sel|red)\b/g, '').trim().replace(/\s+/g, '.'), e.dataset && Object.keys(e.dataset).filter(k => k !== 'ct' && k !== 'nb').join(',')].join('|');
       groups[key] = (groups[key] || 0) + 1;
       const label = (e.getAttribute('aria-label') || e.innerText || e.value || e.placeholder || e.getAttribute('title') || e.id || e.tagName).replace(/\s+/g, ' ').trim().slice(0, 48);
       out.push({ key, n: groups[key] - 1, label, on: /\b(on|sel|active)\b/.test(typeof e.className === 'string' ? e.className : '') || e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true', tag: e.tagName.toLowerCase(), type: e.type || '', href: e.tagName === 'A' ? e.href : '', target: e.getAttribute('target') || '' });
@@ -222,9 +227,11 @@ try {
 } catch (e) { row(false, 'App loads at ' + base, String(e.message || e).split('\n')[0]); }
 
 try {
+  const swp = await makeWorker({ sw: true }); await fresh(swp);
   const want = (await (await ctx.request.get(base + 'sw.js')).text()).match(/CACHE\s*=\s*"([^"]+)"/)?.[1];
-  const got = await page.evaluate(async () => { const r = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 8000))]); return r ? (await caches.keys()).join(',') : 'no service worker'; });
-  row(!!want && got.split(',').includes(want) && got.split(',').filter(k => /^ccf-toolkit/.test(k)).length === 1, 'Service worker', `sw.js says ${want}; caches: ${got}`);
+  const got = await swp.evaluate(async () => { const r = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 8000))]); return r ? (await caches.keys()).join(',') : 'no service worker'; });
+  row(!!want && got.split(',').includes(want) && got.split(',').filter(k => /^ccf-toolkit/.test(k)).length === 1 && swp.__errs.length === 0, 'Service worker', `sw.js says ${want}; caches: ${got}${swp.__errs.length ? '; ' + swp.__errs.join(' | ') : ''}`);
+  await swp.__ctx.close();
 } catch (e) { row(false, 'Service worker', String(e.message || e).split('\n')[0]); }
 
 // ---------- 2. every control on every screen ----------
@@ -246,9 +253,9 @@ async function tryControl(p, scr, sname, c) {
   await use(f.c, f.loc); await sleep(400);
   const b = await snap(p); const sb = await state(p);
   let what = effect(a, b, sa, sb, p.__dialog), primed = '';
-  if (!what.length && !c.on && !p.__errs.slice(e0).length) {
-    // nothing changed: the control may already be at its setting (a timer already on 15 min, the
-    // capo already at 0). Use a neighbour in the same row first, then the control again.
+  if (!what.length && !p.__errs.slice(e0).length) {
+    // nothing changed: the control may already be at its setting (a filter already selected, a timer
+    // already on 15 min, the capo already at 0). Use a neighbour in the same row first, then the control again.
     await reach(p, scr.path); await fillBoxes(p);
     const g = await locate(p, { key: c.key, n: c.n });
     const nb = g && await g.loc.evaluate(e => {
@@ -257,8 +264,10 @@ async function tryControl(p, scr, sname, c) {
     });
     if (nb) {
       await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: 4000 }); await sleep(300);
+      // the neighbour may have redrawn the row, so find the control again
+      const g2 = await locate(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
       const a2 = await snap(p); const s2 = await state(p);
-      await g.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g.loc.tap({ timeout: 4000 }); await sleep(400);
+      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: 4000 }); await sleep(400);
       what = effect(a2, await snap(p), s2, await state(p), p.__dialog);
       if (what.length) primed = ` (after "${nb}", since it was already at its setting)`;
     }
@@ -282,7 +291,8 @@ while (queue.length && screens < MAX_SCREENS) {
   const byKey = {};
   for (const c of list) (byKey[c.key] = byKey[c.key] || []).push(c);
   const picks = [];
-  for (const cs of Object.values(byKey)) picks.push(...(cs.length <= 12 ? cs : [cs[0], cs[Math.floor(cs.length / 2)], cs[cs.length - 1]]));
+  // every instance; CT_SAMPLE=1 tries only the first, middle and last of a long list (quicker, for trying the script out)
+  for (const cs of Object.values(byKey)) picks.push(...(!process.env.CT_SAMPLE || cs.length <= 12 ? cs : [cs[0], cs[Math.floor(cs.length / 2)], cs[cs.length - 1]]));
   const where = sname.replace(/^t-/, '');
   const jobs = [];
   for (const c of picks) {
@@ -304,7 +314,7 @@ while (queue.length && screens < MAX_SCREENS) {
       if (j.done) continue;
       try {
         const r = await tryControl(p, scr, sname, j.c);
-        j.done = r.newErrs.length ? [false, r.newErrs.join(' | ')] : r.what.length ? [true, r.what.join(', ')] : j.c.on ? [true, 'already selected, so nothing to change (its neighbours are tried on their own rows)'] : [false, 'nothing happened'];
+        j.done = r.newErrs.length ? [false, r.newErrs.join(' | ')] : r.what.length ? [true, r.what.join(', ')] : [false, 'nothing happened'];
         if (r.sb !== r.sa) j.opens = r.sb;
       } catch (e) { j.done = [false, String(e.message || e).split('\n')[0]]; }
     }
@@ -314,6 +324,9 @@ while (queue.length && screens < MAX_SCREENS) {
     if (j.opens && !seen.has(j.opens) && !queue.some(q => q.name === j.opens)) queue.push({ path: [...scr.path, { key: j.c.key, n: j.c.n }], name: j.opens });
   }
 }
+// what the walk reached on 29 Nov 2026; fewer means a screen became unreachable (or something covers the app)
+const MIN_SCREENS = 19;
+row(screens >= MIN_SCREENS, 'Screens reached', `${screens} (at least ${MIN_SCREENS} expected: ${[...seen].join(', ')})`);
 if (queue.length) row(false, 'Screens', `stopped at ${MAX_SCREENS} screens with ${queue.length} more waiting; raise MAX_SCREENS`);
 
 // ---------- 3. the metronome does what its buttons say ----------
@@ -353,10 +366,11 @@ if (server) server.close();
 // ---------- the table ----------
 const w = Math.min(70, Math.max(...rows.map(r => r[1].length)));
 const secs = Math.round((Date.now() - t0) / 1000);
-console.log(`\nClick test (${arg}, ${base}), ${rows.length} rows, ${screens} screens, ${held} Supabase writes held back, ${secs} s\n`);
+const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' + [...heldHosts].join(', ') + ')' : ''}`;
+console.log(`\nClick test (${arg}, ${base}), ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
 console.log(failed ? `\n${failed} control(s) failed.` : '\nEvery control works.');
 if (process.env.GITHUB_STEP_SUMMARY) {
-  writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${held} Supabase writes held back, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
+  writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
 }
 process.exit(failed ? 1 : 0);
