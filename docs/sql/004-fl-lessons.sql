@@ -77,13 +77,27 @@ insert into private.lesson_holds (lesson_id, reason) values
   (25, 'names a commercial song (Smoke on the Water): legal check first'),
   (27, 'commercial song (Pretty Woman): legal check first'),
   (59, 'names a commercial song (Jimi Hendrix riff): legal check first'),
-  (60, 'names a commercial song (Oh, Pretty Woman): legal check first')
+  (60, 'names a commercial song (Oh, Pretty Woman): legal check first'),
+  (48, 'shares exercises 206 to 209 with row 47 (Chord Shapes Needed): duplicate range, second row held until the videos are compared')
 on conflict (lesson_id) do nothing;
+
+-- The free taster (Cliff, 30 Nov 2026: lesson 1 open to every signed-in buyer). Lesson 1 of the
+-- 24 Nov list ("Tuning your guitar") is not among the uploads, so it is the earliest of Ex 1a, 1b
+-- and 1c, which come before "Picking and Intro" (Ex 1): row 65, "Working with a Metronome". With no
+-- row here, or that lesson not published, it is the first published course lesson.
+create table if not exists private.lesson_free (
+  lesson_id integer primary key,
+  created_at timestamptz not null default now()
+);
+revoke all on private.lesson_free from public, anon, authenticated;
+alter table private.lesson_free enable row level security;
+insert into private.lesson_free (lesson_id) select 65 where not exists (select 1 from private.lesson_free);
 
 -- ---------------------------------------------------------------- the copy from Baserow
 -- p_rows: a JSON array, one object per lesson card (built by the n8n job):
 --   {id, order, title, exercises, seconds, summary, chords, skill_level, app_tools (array),
---    practice_tool, practice_setting, practice_bpm, book_pages, status, video_id, shelf}
+--    practice_tool, practice_setting, practice_bpm, book_pages, status, video_id, shelf, songs}
+-- songs ("Songs named") is read only to hold a lesson that names Knockin' on Heaven's Door; it is not stored.
 -- A card is published when it is Hosted, has a video id, has a title and is not held. A lesson
 -- whose card is gone stays in the table, unpublished, so players' progress is kept.
 create or replace function public.lessons_sync(p_rows jsonb)
@@ -94,7 +108,7 @@ set search_path = public, private
 as $$
 declare
   r jsonb; v_id integer; v_title text; v_vid text; v_pub boolean; v_hold text;
-  v_seen integer[] := '{}'; n_pub integer := 0;
+  v_seen integer[] := '{}'; n_pub integer := 0; v_free integer;
 begin
   if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'lessons_sync: p_rows must be an array'; end if;
   if jsonb_array_length(p_rows) < 10 then
@@ -108,6 +122,9 @@ begin
     v_vid := nullif(btrim(coalesce(r->>'video_id','')),'');
     v_hold := null;
     select h.reason into v_hold from private.lesson_holds h where h.lesson_id = v_id;
+    if v_hold is null and lower(coalesce(r->>'songs','')) ~ 'knockin' then
+      v_hold := 'names Knockin'' on Heaven''s Door: legal check first';
+    end if;
     v_pub := v_title is not null and v_vid is not null and coalesce(r->>'status','') = 'Hosted' and v_hold is null;
     insert into public.lessons as l (id, shelf, course_order, skill, title, exercises, seconds, summary, chords,
         skill_level, app_tools, practice_tool, practice_setting, practice_bpm, book_pages, published, hold_reason, updated_at)
@@ -145,14 +162,19 @@ begin
     if v_pub then n_pub := n_pub + 1; end if;
   end loop;
   update public.lessons set published = false, updated_at = now() where published and not (id = any(v_seen));
-  -- position and level in course order; the first course lesson is the free taster
+  -- position and level in course order; the free taster is private.lesson_free's lesson when it is
+  -- published, otherwise the first course lesson
+  select f.lesson_id into v_free from private.lesson_free f join public.lessons l on l.id = f.lesson_id
+   where l.published and l.shelf = 'course' order by f.created_at limit 1;
   with o as (
     select id, row_number() over (partition by shelf order by course_order, id) as p, shelf
       from public.lessons where published
+  ), f as (
+    select o.id, case when v_free is not null then o.id = v_free else (o.shelf = 'course' and o.p = 1) end as free from o
   )
   update public.lessons l set position = o.p, level = case when o.shelf = 'course' then ((o.p - 1) / 10) + 1 else null end,
-         free = (o.shelf = 'course' and o.p = 1)
-    from o where l.id = o.id and (l.position is distinct from o.p or l.free is distinct from (o.shelf = 'course' and o.p = 1)
+         free = f.free
+    from o join f on f.id = o.id where l.id = o.id and (l.position is distinct from o.p or l.free is distinct from f.free
       or l.level is distinct from case when o.shelf = 'course' then ((o.p - 1) / 10) + 1 else null end);
   update public.lessons set position = null, level = null, free = false where not published and (position is not null or free);
   return jsonb_build_object('cards', jsonb_array_length(p_rows), 'published', n_pub,
@@ -266,7 +288,7 @@ alter table public.practice_log drop constraint if exists practice_log_kind_ok;
 alter table public.practice_log add constraint practice_log_kind_ok
   check (kind in ('timer','tick','routine','drill','metronome','playalong','tuner','song','lesson'));
 
--- Check (the last line should show 2 tables, 3 functions, 5 policies, 4 holds):
+-- Check (the last line should show 2 tables, 3 functions, 5 policies, 5 holds):
 select
   (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('lessons','lesson_progress')) as tables,
   (select count(*) from pg_proc where proname in ('lessons_sync','lesson_play','lesson_skill')) as functions,
