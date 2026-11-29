@@ -376,6 +376,73 @@ try {
   await page.tap('button[aria-label="Close the metronome"]'); await sleep(200); s = await S(); row(!s.shown && !s.running, 'Metronome: close while playing', `shown ${s.shown}, running ${s.running}`);
 } catch (e) { row(false, 'Metronome checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 4. the strum picture (js/strumvis.js): Strum tab, play-along, metronome ----------
+// (30 Nov 2026, the swinging pick with Slow and Step). Its buttons appear only after Play, so the walk
+// above does not reach them; each is used here and must do what it says.
+try {
+  await fresh(page);
+  await page.evaluate(() => switchTab('strum')); await sleep(300);
+  const pic = sel => page.evaluate(s => { const c = document.querySelector(s); return c && c.width ? c.toDataURL() : ''; }, sel);
+  const logged = kind => page.evaluate(k => typeof plLoad === 'function' ? plLoad().filter(e => e.k === k).length : -1, kind);
+  const run = () => page.evaluate(() => svRun ? { idx: svRun.idx, bpm: svRun.clock.bpm, running: svRun.clock.running } : null);
+  const log0 = await logged('playalong');
+  await page.locator('#patbtn-4').scrollIntoViewIfNeeded(); await page.tap('#patbtn-4'); await sleep(700);
+  let r = await run(); const shown = await page.evaluate(() => { const p = document.getElementById('svp-4'); return !!p && !p.hidden && p.querySelector('canvas').clientWidth > 0; });
+  const f1 = await pic('#svp-4 canvas'); await sleep(170); const f2 = await pic('#svp-4 canvas');
+  const lit = await page.evaluate(() => document.querySelectorAll('.beat.hit[data-p="4"]').length);
+  row(!!(r && r.running) && shown && f1 && f1 !== f2 && lit === 1, 'Strum: Play shows the swinging pick, moving in time', `running ${!!(r && r.running)}, picture shown ${shown}, picture moved ${!!f1 && f1 !== f2}, lit step ${lit}`);
+  await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 70; e.dispatchEvent(new Event('input')); }); await sleep(100);
+  r = await run(); row(r && r.bpm === 70, 'Strum: speed slider while playing', 'set to 70, clock at ' + (r && r.bpm));
+  await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();
+  const slowTxt = await page.locator('#svp-4 .sv-slow').innerText();
+  row(r && r.bpm === 35 && /on/.test(slowTxt), 'Strum: Slow on', `clock at ${r && r.bpm} (half of 70), button "${slowTxt}"`);
+  await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();
+  row(r && r.bpm === 70, 'Strum: Slow off', 'clock at ' + (r && r.bpm));
+  const g0 = await pic('#svp-4 canvas'); await page.tap('#svp-4 .sv-views .chip[data-v="mirror"]'); await sleep(250);
+  let set = await page.evaluate(() => LGStrumVis.settings()); const g1 = await pic('#svp-4 canvas');
+  row(set.view === 'mirror' && g0 !== g1, 'Strum: Mirror', `setting ${set.view}, picture redrawn ${g0 !== g1}`);
+  await page.tap('#svp-4 .sv-hands .chip[data-v="L"]'); await sleep(150); set = await page.evaluate(() => LGStrumVis.settings());
+  row(set.hand === 'L', 'Strum: Left-handed', 'setting ' + set.hand);
+  await page.tap('#svp-4 .sv-hands .chip[data-v="R"]'); await page.tap('#svp-4 .sv-views .chip[data-v="me"]'); await sleep(150); set = await page.evaluate(() => LGStrumVis.settings());
+  row(set.hand === 'R' && set.view === 'me', 'Strum: Right-handed and My view', `${set.hand}, ${set.view}`);
+  await sleep(600); await page.tap('#patbtn-4'); await sleep(250); r = await run(); const log1 = await logged('playalong');
+  row(!r && log1 === log0 + 1, 'Strum: Stop logs the time as practice', `running ${!!r}, practice entries ${log0} -> ${log1}`);
+  const s0 = await page.evaluate(() => window.__ct.sounds);
+  await page.tap('#svp-4 .sv-step'); await sleep(120); const st1 = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="4"]')].map(b => b.dataset.i).join());
+  await sleep(700); await page.tap('#svp-4 .sv-step'); await sleep(120); const st2 = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="4"]')].map(b => b.dataset.i).join());
+  const s1 = await page.evaluate(() => window.__ct.sounds);
+  row(st1 === '0' && st2 === '1' && s1 > s0, 'Strum: Step plays one strum per tap', `lit step ${st1} then ${st2}, sounds started ${s1 - s0}`);
+  await page.tap('#patbtn-0'); await sleep(400); r = await run(); const other = await page.evaluate(() => [!document.getElementById('svp-0').hidden, document.getElementById('svp-4').hidden]);
+  row(r && r.idx === 0 && other[0] && other[1], 'Strum: Play on another pattern moves the picture there', `playing pattern ${r && r.idx}, its panel shown ${other[0]}, the old one closed ${other[1]}`);
+  await page.evaluate(() => seqStop()); await sleep(100);
+
+  // play-along: the small picture under the chord boxes, in time with the song's own pattern
+  const k = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
+  const pl0 = await logged('playalong');
+  await page.evaluate(k => openPlayAlong(k), k); await sleep(300);
+  await page.tap('#paGo'); await sleep(3600);
+  const pa1 = await page.evaluate(() => ({ on: !!(pa.sv && pa.sv.playing), pos: pa.sv ? pa.sv.pos() : null, w: document.getElementById('paSv').clientWidth }));
+  const pf1 = await pic('#paSv'); await sleep(170); const pf2 = await pic('#paSv');
+  row(pa1.on && pa1.pos !== null && pa1.w > 0 && pf1 !== pf2, 'Play-along: strum picture moves with the song', `drawing ${pa1.on}, step ${pa1.pos === null ? 'none' : pa1.pos.toFixed(2)}, picture moved ${pf1 !== pf2}`);
+  await page.tap('#paGo'); await sleep(200); const pl1 = await logged('playalong');
+  row(pl1 === pl0 + 1, 'Play-along: Stop logs the time as practice', `practice entries ${pl0} -> ${pl1}`);
+  await page.evaluate(() => closePlayAlong()); await sleep(100);
+
+  // metronome: the picture shows only with a strum chosen
+  const m0 = await logged('metronome');
+  await page.evaluate(() => openMetronome()); await sleep(200);
+  await page.tap('#mStrum button[data-p=""]'); await sleep(100);
+  const hid = await page.evaluate(() => document.getElementById('mSv').hidden);
+  await page.tap('#mStrum button[data-p="Folk"]'); await sleep(100);
+  const vis = await page.evaluate(() => !document.getElementById('mSv').hidden && document.getElementById('mSv').clientWidth > 0);
+  row(hid && vis, 'Metronome: strum picture only with a strum on', `hidden with clicks only ${hid}, shown with Folk Roll ${vis}`);
+  await page.tap('#mPlay'); await sleep(1200); const mf1 = await pic('#mSv'); await sleep(170); const mf2 = await pic('#mSv');
+  row(mf1 && mf1 !== mf2, 'Metronome: strum picture moves while it plays', 'picture moved ' + (mf1 !== mf2));
+  await page.tap('#mPlay'); await sleep(200); const m1 = await logged('metronome');
+  row(m1 === m0 + 1, 'Metronome: Stop logs the time as practice', `practice entries ${m0} -> ${m1}`);
+  await page.evaluate(() => closeMetronome());
+} catch (e) { row(false, 'Strum picture checks', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty');

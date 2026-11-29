@@ -13,31 +13,107 @@ function renderPatterns(){
         <div><h3 style="font-size:19px">${p.name}</h3><div style="color:var(--muted);font-size:12.5px;margin-top:1px">${p.sub}</div></div>
         <button class="play" id="patbtn-${idx}" onclick="togglePattern(${idx})">${PLAY_SVG}</button>
       </div>
+      <div class="sv-panel" id="svp-${idx}" hidden></div>
       <div class="beatnums">${nums}</div>
       <div class="grid8">${cells}</div>
       <p style="font-size:13px;line-height:1.55;color:#33302c;margin:8px 0 6px">${p.desc}</p>
       <div class="pill" style="font-size:11.5px"><b>Best for:</b> ${p.best}</div>
       <div class="tempo"><span style="font-size:12px;color:var(--muted)">Slow</span>
-        <input type="range" min="50" max="130" value="90" oninput="patTempo[${idx}]=+this.value;document.getElementById('bpm-${idx}').textContent=this.value">
+        <input type="range" min="50" max="130" value="90" oninput="svTempo(${idx},this.value)">
         <span style="font-size:12px;color:var(--muted)">Fast</span>
         <span style="font-size:12px;font-weight:700;width:54px;text-align:right"><span id="bpm-${idx}">90</span> bpm</span></div>
     </div>`;
   }).join("");
 }
 let patTempo=PATTERNS.map(()=>90);
-function togglePattern(idx){
-  const p=PATTERNS[idx];
-  const playingThis=(seq.id==="pat:"+idx);
-  document.querySelectorAll('[id^="patbtn-"]').forEach(b=>{b.classList.remove("playing");b.innerHTML=PLAY_SVG;});
-  document.querySelectorAll(".beat.hit").forEach(b=>b.classList.remove("hit"));
-  if(playingThis){seqStop();return;}
-  const btn=document.getElementById("patbtn-"+idx); btn.classList.add("playing"); btn.innerHTML=STOP_SVG;
-  const steps=p.steps.map(d=>({dir:d,chord:selectedStrumChord}));
-  seqStart("pat:"+idx, steps, patTempo[idx], (i)=>{
-    document.querySelectorAll(`.beat[data-p="${idx}"]`).forEach(b=>b.classList.remove("hit"));
-    if(i>=0){const c=document.querySelector(`.beat[data-p="${idx}"][data-i="${i}"]`);if(c)c.classList.add("hit");}
-  });
+/* Play on a pattern: the strum picture (js/strumvis.js) above the pattern's row, with Slow
+   and Step, and the sound on the shared clock (LGClock, js/clock.js) so picture and sound
+   stay together. It sits in core.js's `seq`, so whatever stops the old sequencer (a song's
+   play button, the metronome, play-along) stops this too. Time played is logged as practice. */
+let svRun=null, svSlow=false, svView=null, svViewIdx=-1, svStepAt={};
+function svBpm(idx){ return svSlow?Math.round(patTempo[idx]/2):patTempo[idx]; }
+function svHit(idx,i){
+  document.querySelectorAll(`.beat[data-p="${idx}"]`).forEach(b=>b.classList.remove("hit"));
+  if(i>=0){const c=document.querySelector(`.beat[data-p="${idx}"][data-i="${i}"]`);if(c)c.classList.add("hit");}
 }
+function svPanel(idx){
+  if(svViewIdx===idx&&svView) return svView;
+  document.querySelectorAll(".sv-panel").forEach(p=>{p.hidden=true;p.innerHTML="";});
+  if(svView){svView.destroy();svView=null;}
+  const el=document.getElementById("svp-"+idx); if(!el||typeof LGStrumVis==="undefined") return null;
+  const set=LGStrumVis.settings();
+  el.innerHTML=`<canvas class="sv-canvas" aria-label="Strum picture: the pick swings down on each beat and up on each and, and only touches the strings on the strums of this pattern"></canvas>
+    <div class="sv-row">
+      <button class="btn ghost sv-slow ${svSlow?"on":""}" aria-pressed="${svSlow}" onclick="svToggleSlow(${idx})">Slow: ${svSlow?"on":"off"}</button>
+      <button class="btn ghost sv-step" onclick="svStep(${idx})">Step &rsaquo;</button>
+    </div>
+    <div class="sv-row">
+      <div class="chips sv-views"><button class="chip ${set.view==="me"?"on":""}" data-v="me" onclick="svSet('view','me')">My view</button><button class="chip ${set.view==="mirror"?"on":""}" data-v="mirror" onclick="svSet('view','mirror')">Mirror</button></div>
+      <div class="chips sv-hands"><button class="chip ${set.hand==="R"?"on":""}" data-v="R" onclick="svSet('hand','R')">Right-handed</button><button class="chip ${set.hand==="L"?"on":""}" data-v="L" onclick="svSet('hand','L')">Left-handed</button></div>
+    </div>
+    <div class="sv-note">Copy the pick: it swings down on every beat and up on every &ldquo;and&rdquo;, and only touches the strings when the pattern strums. Slow plays at half speed; Step plays one strum per tap.</div>`;
+  el.hidden=false; svViewIdx=idx;
+  svView=LGStrumVis.create(el.querySelector("canvas"),{steps:PATTERNS[idx].steps});
+  return svView;
+}
+function svSet(k,v){
+  LGStrumVis.set(k,v); const set=LGStrumVis.settings();
+  document.querySelectorAll(".sv-views .chip").forEach(b=>b.classList.toggle("on",b.dataset.v===set.view));
+  document.querySelectorAll(".sv-hands .chip").forEach(b=>b.classList.toggle("on",b.dataset.v===set.hand));
+}
+function svButtons(idx,playing){
+  document.querySelectorAll('[id^="patbtn-"]').forEach(b=>{b.classList.remove("playing");b.innerHTML=PLAY_SVG;b.setAttribute("aria-label","Play");});
+  const b=document.getElementById("patbtn-"+idx); if(b&&playing){b.classList.add("playing");b.innerHTML=STOP_SVG;b.setAttribute("aria-label","Stop");}
+}
+function svStopRun(){
+  const r=svRun; svRun=null; if(!r) return;
+  r.clock.stop(); if(svView) svView.stop(); svHit(r.idx,-1); svButtons(r.idx,false);
+  const secs=(Date.now()-r.started)/1000;
+  if(typeof plAdd==="function"&&secs>=1) plAdd("playalong",secs);
+}
+function togglePattern(idx){
+  const playingThis=!!(svRun&&svRun.idx===idx);
+  seqStop();   /* stops a song's play button, and this pattern player too (seq.hl below) */
+  if(playingThis) return;
+  ensureAudio();
+  const p=PATTERNS[idx], view=svPanel(idx);
+  const clock=LGClock.create({bpm:svBpm(idx),beatsPerBar:4,subdivision:2,
+    onSchedule(t){
+      const d=p.steps[t.index%8];
+      clock.withOutput(()=>{   /* so Stop silences strums already booked */
+        if(d==="D")strum(selectedStrumChord,"down",t.time);
+        else if(d==="U")strum(selectedStrumChord,"up",t.time,0.85);
+        else if(d==="x")chuck(t.time);
+      });
+      if(view) view.mark(t.time,t.index,clock.secondsPerTick());
+    },
+    onTick(t){ if(svRun&&svRun.clock===clock) svHit(idx,t.index%8); }
+  });
+  svRun={idx,clock,started:Date.now()};
+  seq={on:true,t:null,i:0,steps:[],bpm:svBpm(idx),hl:i=>{ if(i<0) svStopRun(); },id:"pat:"+idx};
+  svButtons(idx,true);
+  clock.start(); if(view) view.start();
+}
+function svTempo(idx,v){
+  patTempo[idx]=+v; const o=document.getElementById("bpm-"+idx); if(o) o.textContent=v;
+  if(svRun&&svRun.idx===idx) svRun.clock.setBpm(svBpm(idx));
+}
+function svToggleSlow(idx){
+  svSlow=!svSlow;
+  document.querySelectorAll(".sv-slow").forEach(b=>{b.classList.toggle("on",svSlow);b.setAttribute("aria-pressed",String(svSlow));b.textContent="Slow: "+(svSlow?"on":"off");});
+  if(svRun) svRun.clock.setBpm(svBpm(svRun.idx));
+}
+/* Step: one strum per tap, swung through at the slow speed, then the pick rests */
+function svStep(idx){
+  if(svRun) seqStop();
+  ensureAudio(); const view=svPanel(idx); const p=PATTERNS[idx];
+  const n=svStepAt[idx]||0, d=p.steps[n%8], t=ctx.currentTime+0.03, spt=60/Math.round(patTempo[idx]/2)/2;
+  if(d==="D")strum(selectedStrumChord,"down",t); else if(d==="U")strum(selectedStrumChord,"up",t,0.85); else if(d==="x")chuck(t);
+  if(view) view.once(t,n,spt);
+  svHit(idx,n%8); clearTimeout(svStep._h); svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },600);
+  svStepAt[idx]=(n+1)%8;
+}
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) seqStop(); });
 function goPattern(id){
   switchTab("strum");
   const elp=document.getElementById("pat-"+id);

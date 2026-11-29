@@ -13,7 +13,7 @@
     chord: CHORD_ORDER.includes(saved.chord) ? saved.chord : "G",
     taps: []
   };
-  let clock = null, built = false;
+  let clock = null, built = false, sv = null, started = 0;   // sv: the strum picture (js/strumvis.js) while a strum is on
 
   function clampBpm(n){ return Math.min(MAX, Math.max(MIN, Math.round(Number(n) || 80))); }
   function save(){ LS.set(KEY, { bpm: st.bpm, beats: st.beats, accent: st.accent, strum: st.strum, chord: st.chord }); }
@@ -30,6 +30,7 @@
         if (p && clock.subdivision === 2) {
           // eighth notes counted from the start of the bar, so the pattern lines up with beat 1
           const step = p.steps[((t.bar * clock.beatsPerBar + t.beat) * 2 + t.sub) % p.steps.length];
+          if (sv) sv.mark(t.time, (t.bar * clock.beatsPerBar + t.beat) * 2 + t.sub, clock.secondsPerTick());
           clock.withOutput(() => {   // so Stop silences strums already booked
             if (step === "D") strum(st.chord, "down", t.time, 0.7);
             else if (step === "U") strum(st.chord, "up", t.time, 0.6);
@@ -72,6 +73,7 @@
       <div class="f5-label">Strum along</div>
       <div class="chips f5-chips" id="mStrum"></div>
       <div class="chips f5-chips" id="mChord"></div>
+      <canvas class="sv-canvas sv-compact" id="mSv" hidden aria-label="Strum picture: the pick swings down on each beat and up on each and, touching the strings only on the pattern's strums"></canvas>
     </div>`;
     document.body.appendChild(m);
     m.addEventListener("click", e => { if (e.target === m) closeMetronome(); });
@@ -95,6 +97,9 @@
     $("mChord").style.display = st.strum ? "" : "none";
     $("mChord").innerHTML = CHORD_ORDER.map(c => `<button class="chip ${c === st.chord ? "on red" : ""}" data-c="${c}">${c}</button>`).join("");
     $("mChord").querySelectorAll("button").forEach(b => b.onclick = () => { st.chord = b.dataset.c; save(); renderChips(); });
+    const p = pattern(), cv = $("mSv");
+    if (cv) { cv.hidden = !p;
+      if (p && typeof LGStrumVis !== "undefined") { if (!sv) { sv = LGStrumVis.create(cv, { steps: p.steps, compact: true }); if (clock && clock.running) sv.start(); } else sv.setSteps(p.steps); } }
     $("mBeats").innerHTML = Array.from({ length: st.beats }, () => "<i></i>").join("");
   }
 
@@ -141,17 +146,18 @@
 
   function start(){
     seqStop();   // stop any strum pattern playing elsewhere
-    getClock().start();
+    getClock().start(); started = Date.now(); if (sv) sv.start();
     $("mPlay").innerHTML = STOP_SVG + "<span>Stop</span>"; $("mPlay").setAttribute("aria-label", "Stop"); $("mPlay").classList.add("playing");
   }
   function stop(){
-    if (clock) clock.stop();
+    if (clock) { if (clock.running && started && typeof plAdd === "function") { const secs = (Date.now() - started) / 1000; if (secs >= 1) plAdd("metronome", secs); } clock.stop(); }
+    started = 0; if (sv) sv.stop();
     if (built) { $("mPlay").innerHTML = PLAY_SVG + "<span>Play</span>"; $("mPlay").setAttribute("aria-label", "Play"); $("mPlay").classList.remove("playing");
       document.querySelectorAll("#mBeats i").forEach(el => el.classList.remove("on", "first")); }
   }
   function toggle(){ (clock && clock.running) ? stop() : start(); }
 
-  window.openMetronome = function(){ build(); $("metroModal").classList.add("show"); $("mPlay").focus({ preventScroll: true }); };
+  window.openMetronome = function(){ build(); $("metroModal").classList.add("show"); if (sv) sv.redraw(); $("mPlay").focus({ preventScroll: true }); };
   window.closeMetronome = function(){ holdStops.forEach(f => f()); stop(); const m = $("metroModal"); if (m) m.classList.remove("show"); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("metroModal") && $("metroModal").classList.contains("show")) closeMetronome(); });
   window.LGMetronome = { open: window.openMetronome, close: window.closeMetronome, get clock(){ return clock; }, state: st };

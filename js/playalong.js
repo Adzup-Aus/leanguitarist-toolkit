@@ -162,6 +162,7 @@ function paTick(t,step){
   if(g.z&&g.z[i]==="x") paShaker(t,i%2?0.7:1);
   const b=g.bass[i]; if(b==="R"||b==="F") paBass(t,chord,sd*Math.min(g.blen,8-i)*0.95,b==="F",i===0?1:0.85); /* never past the bar line */
   const d=pa.pat.steps[i]; if(d==="D"||d==="U") paGuide(t,chord,d);
+  if(pa.sv) pa.sv.mark(t,s,sd); /* the strum picture (js/strumvis.js) follows the same steps */
   if(i%2===0) paUi(t,{ci:ci,beat:i/2,bar:bar});
 }
 
@@ -189,11 +190,12 @@ function paPlay(){
   seqStop(); document.querySelectorAll(".play.playing").forEach(b=>{b.classList.remove("playing");b.innerHTML=PLAY_SVG;});
   paBuses(); pa.runCount=pa.countIn?8:0;
   const clk=paClock(); pa.unsub=clk.onTick(paTick); clk.start({bpm:pa.bpm,subdivision:2});
-  pa.playing=true; paButtons();
+  pa.playing=true; paButtons(); pa.started=Date.now(); if(pa.sv) pa.sv.start();
 }
 function paStop(){
   const clk=paClock(); if(pa.unsub){ pa.unsub(); pa.unsub=null; } if(pa.playing) clk.stop();
-  pa.uiTimers.forEach(clearTimeout); pa.uiTimers=[]; paSilenceRun();
+  pa.uiTimers.forEach(clearTimeout); pa.uiTimers=[]; paSilenceRun(); if(pa.sv) pa.sv.stop();
+  if(pa.playing&&pa.started&&typeof plAdd==="function"){ const secs=(Date.now()-pa.started)/1000; if(secs>=1) plAdd("playalong",secs); } pa.started=0;
   pa.playing=false; paButtons(); paMark(-1,-1);
   const st=document.getElementById("paStatus"); if(st) st.textContent="Stopped";
 }
@@ -219,6 +221,7 @@ function openPlayAlong(encK){
     +'<button class="paclose" onclick="closePlayAlong()" aria-label="Close">&times;</button></div>'
     +'<div class="pachords" id="paChords">'+pa.chords.map(c=>'<button class="pach" onclick="showChordPop(\''+esc(c)+'\')">'+esc(c)+'</button>').join("")+'</div>'
     +'<div class="pabeats" id="paBeats"><span>1</span><span>2</span><span>3</span><span>4</span></div>'
+    +'<canvas class="sv-canvas sv-compact" id="paSv" aria-label="Strum picture: the pick swings down on each beat and up on each and, touching the strings only on this song\'s strums"></canvas>'
     +'<div class="pastatus" id="paStatus">One chord per bar of 4 beats. Strum along when the count-in ends.</div>'
     +'<button class="btn pago" id="paGo" onclick="paToggle()"></button>'
     +'<div class="patempo"><span>Slow</span><input type="range" min="50" max="140" step="1" value="'+pa.bpm+'" oninput="paSpeed(this.value)" aria-label="Speed"><span>Fast</span><b><span id="paBpm">'+pa.bpm+'</span> bpm</b></div>'
@@ -231,6 +234,7 @@ function openPlayAlong(encK){
     +'<div class="panote">A backing loop made by the app, arranged for '+esc(list)+'. Turn off Guide chords to play the chords yourself.</div>'
     +'</div>';
   paButtons(); pa.open=true; ov.classList.add("show");
+  pa.sv=(typeof LGStrumVis!=="undefined")?LGStrumVis.create(document.getElementById("paSv"),{steps:pa.pat.steps,compact:true}):null;
 }
 function closePlayAlong(){ paStop(); pa.open=false; const ov=document.getElementById("paOverlay"); if(ov) ov.classList.remove("show"); }
 document.addEventListener("keydown",e=>{ if(pa.open&&e.key==="Escape") closePlayAlong(); });
