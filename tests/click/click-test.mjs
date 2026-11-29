@@ -383,8 +383,10 @@ try {
 try {
   const p = page;
   await fresh(p);
+  let clubDelay = 0; // ms the test holds the access read back, to play a slow connection
   let clubRow = null; // what the access row read answers: an object, 'nocolumn' (42703), or null (no club)
-  await p.route(/\/rest\/v1\/access\?.*club_until/, route => {
+  await p.route(/\/rest\/v1\/access\?.*club_until/, async route => {
+    if (clubDelay) await sleep(clubDelay);
     if (clubRow === 'nocolumn') return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '42703', message: 'column access.club_until does not exist' }) });
     const r = { club_until: null, club_status: null, ...(clubRow || {}) };
     const one = /vnd\.pgrst\.object/.test(route.request().headers()['accept'] || '');
@@ -472,6 +474,18 @@ try {
   await back(); await sleep(600); h = await home();
   const tripGone = await p.evaluate(() => localStorage.getItem('lg_club_checkout'));
   row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !tripGone, 'Club: a trip to the club page over 30 minutes ago: Join shows, trip cleared', h.slice(0, 70));
+  // (outside check round 2) the waiting card ends 30 minutes after the trip even while the app stays open
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 30 * 60000 + 2000, user: 'click-test-user' })));
+  await back(); await sleep(500); const hw = await home(); await sleep(2500); h = await home();
+  row(/on its way/.test(hw) && h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h), 'Club: the waiting card ends when its 30 minutes are up, app still open', `${hw.slice(20, 50)} -> ${h.slice(20, 50)}`);
+  // (round 2) a slow read for player A that lands after player B signed in does not give B A's waiting card
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })));
+  clubDelay = 1500;
+  await p.evaluate(() => { lastPull = Date.now(); plLastPull = Date.now(); LGClub.onReturn(); sbUser = { id: 'click-test-user-2', email: 'click-test-2@example.com' }; accessOk = true; });
+  await sleep(2500); clubDelay = 0; await p.evaluate(() => renderHome()); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !(await p.evaluate(() => LGClub.waiting())), "Club: A's slow read lands after B signed in: B sees Join, not A's waiting card", h.slice(20, 60));
   clubRow = { club_until: iso(40 * 864e5), club_status: 'active' }; await signIn(); h = await home();
   row(h.includes("You're in the Lean Guitarist Club"), 'Club: membership 40 days ahead (past the browser timer limit) shows open', h.slice(0, 80));
   await p.evaluate(() => { sbUser = null; accessOk = false; renderHome(); }); h = await home();

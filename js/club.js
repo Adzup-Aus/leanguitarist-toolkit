@@ -19,7 +19,8 @@ const LGClub=(()=>{
   let until=null, status=null, forUser="", reading=null, readingFor="", timer=null;
   /* shown: what the screen last drew, so a lapse is redrawn even when the row is unchanged */
   let shown={member:false, until:null, status:null, user:""};
-  let pollTimer=null, waiting=null; /* waiting: {since, slow, user} while access is on its way */
+  let pollTimer=null, endTimer=null, waiting=null; /* waiting: {since, slow, user, at} while access is on its way */
+  const TRIP_MS=30*60000; /* the waiting card ends 30 minutes after the trip to the club page */
   const subs=[];
   const cfg={pollMs:20000, pollForMs:180000};
   const DAY=864e5;
@@ -94,12 +95,17 @@ const LGClub=(()=>{
   function clearCheckout(){ try{ localStorage.removeItem(CLUB_CHECKOUT_KEY); }catch(_){} }
   /* Back from the club page: "on its way", checking every 20 seconds for about
      3 minutes, then "it can take up to 30 minutes". */
-  function startWaiting(){
+  function startWaiting(at){
     if(isMember()){ clearCheckout(); return; }
-    if(!waiting) waiting={since:Date.now(), slow:false, user:uidNow()};
+    if(Date.now()-at>=TRIP_MS){ stopWaiting(); return; }
+    if(!waiting) waiting={since:Date.now(), slow:false, user:uidNow(), at};
     if(!pollTimer) pollTimer=setInterval(tick,cfg.pollMs);
+    if(endTimer) clearTimeout(endTimer);
+    endTimer=setTimeout(()=>{ endTimer=null; stopWaiting(); }, Math.max(0, waiting.at+TRIP_MS-Date.now()));
     emit();
   }
+  /* Ends the waiting card once its 30 minutes are up (Check again uses it too). */
+  function expire(){ if(waiting && Date.now()-waiting.at>=TRIP_MS) stopWaiting(); }
   function tick(){
     if(!waiting) return;
     if(!signedIn()||sbUser.id!==waiting.user){ stopWaiting(); return; }
@@ -111,6 +117,7 @@ const LGClub=(()=>{
   }
   function stopWaiting(redraw){
     if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+    if(endTimer){ clearTimeout(endTimer); endTimer=null; }
     const had=!!waiting; waiting=null; clearCheckout();
     if(had && redraw!==false) emit();
   }
@@ -120,17 +127,22 @@ const LGClub=(()=>{
   function onReturn(){
     if(document.visibilityState==="hidden") return;
     const t=trip(), me=uidNow();
-    const back=!!t && Date.now()-t.at<30*60000 && (!t.user || t.user===me) && !!me;
-    if(t && !back && (Date.now()-t.at>=30*60000 || (t.user && t.user!==me))) clearCheckout();
+    const back=!!t && Date.now()-t.at<TRIP_MS && (!t.user || t.user===me) && !!me;
+    if(t && !back && (Date.now()-t.at>=TRIP_MS || (t.user && t.user!==me))) clearCheckout();
     if(!back && waiting) stopWaiting();
-    refresh().then(m=>{ if(m) stopWaiting(); else if(back) startWaiting(); });
+    refresh().then(m=>{
+      if(uidNow()!==me) return; /* another player since: their own sign-in runs this again */
+      if(m){ stopWaiting(); return; }
+      const t2=trip(); /* the trip must still be this player's and still current */
+      if(back && t2 && t2.at===t.at && Date.now()-t2.at<TRIP_MS) startWaiting(t2.at);
+    });
   }
   document.addEventListener("visibilitychange",onReturn);
   window.addEventListener("pageshow",e=>{ if(e.persisted) onReturn(); });
 
   return {
     JOIN_URL:CLUB_JOIN_URL,
-    isMember, refresh, onReturn, wentToCheckout, stopWaiting, cfg,
+    isMember, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
     until:()=>isMember()&&until!=null?new Date(until):null,
     /* the end date even after it passed, for the account screen */
     endDate:()=>mine()&&until!=null?new Date(until):null,
@@ -209,7 +221,7 @@ function clubGo(){ LGClub.wentToCheckout(); setTimeout(closeSignin,0); }
 function clubCheckNow(){
   if(!(typeof sb!=="undefined"&&sb&&sbUser&&accessOk)){ showSignin("signin"); return; }
   toast("Checking...");
-  LGClub.refresh().then(m=>{ if(m){ LGClub.stopWaiting(); toast("You're in the club"); } else toast("Not there yet. It can take up to 30 minutes"); });
+  LGClub.refresh().then(m=>{ if(m){ LGClub.stopWaiting(); toast("You're in the club"); return; } LGClub.expire(); toast(LGClub.waiting()?"Not there yet. It can take up to 30 minutes":"Not there yet"); });
 }
 
 /* Redraw what shows the club when it changes. */
