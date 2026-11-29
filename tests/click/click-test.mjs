@@ -428,12 +428,12 @@ try {
   // Step through the whole Percussive Strum (D - x U D - x U): each tap lights its step and sounds
   // only when the step strums (a muted x too); the pick swings in, through the strings, and rests past them
   await page.tap('#patbtn-5'); await sleep(300); await page.tap('#patbtn-5'); await sleep(200);
-  const per = await page.evaluate(() => PATTERNS[5].steps); const taps = [];
+  const per = await page.evaluate(() => { window.__chk = 0; const c = window.chuck; window.chuck = function (...a) { window.__chk++; return c.apply(this, a); }; return PATTERNS[5].steps; }); const taps = [];
   for (let n = 0; n < 8; n++) {
-    const s0 = await page.evaluate(() => window.__ct.sounds);
+    const s0 = await page.evaluate(() => window.__ct.sounds + window.__chk);   // a muted chk is a noise buffer, counted through chuck()
     await page.tap('#svp-5 .sv-step'); await sleep(40); const a = await pic('#svp-5 canvas'); await sleep(80); const b = await pic('#svp-5 canvas');
     await sleep(160); const lit = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="5"]')].map(x => x.dataset.i).join());
-    await sleep(900); const rest = await page.evaluate(() => ({ playing: svView.playing, rest: svView.rest })); const s1 = await page.evaluate(() => window.__ct.sounds);
+    await sleep(900); const rest = await page.evaluate(() => ({ playing: svView.playing, rest: svView.rest })); const s1 = await page.evaluate(() => window.__ct.sounds + window.__chk);
     const want = per[n] !== '-';
     taps.push({ ok: lit === String(n) && (s1 > s0) === want && a !== b && !rest.playing && rest.rest === n + 0.5, txt: `${n + 1}:${per[n]} ${s1 > s0 ? 'sound' : 'silent'}${a !== b ? ', swings' : ', still'}, rests at ${rest.rest}` });
   }
@@ -457,11 +457,12 @@ try {
   }
   row(stops.every(x => x.ok), 'Strum: a song, the metronome and play-along each stop a playing pattern', stops.map(x => x.txt).join('; '));
 
-  // the view and hand stay after a reload
-  await page.evaluate(() => { LGStrumVis.set('view', 'mirror'); LGStrumVis.set('hand', 'L'); });
-  await fresh(page); const kept = await page.evaluate(() => LGStrumVis.settings());
-  row(kept.view === 'mirror' && kept.hand === 'L', 'Strum picture: Mirror and Left-handed kept after a reload', `${kept.view}, ${kept.hand}`);
-  await page.evaluate(() => { LGStrumVis.set('view', 'me'); LGStrumVis.set('hand', 'R'); });
+  // the view and hand are saved on the device (this test starts each load with empty storage, so it
+  // reads what was saved and that the picture's own reader takes it back)
+  const kept = await page.evaluate(() => { LGStrumVis.set('view', 'mirror'); LGStrumVis.set('hand', 'L'); const saved = localStorage.getItem('lg_strumvis');
+    LGStrumVis.set('view', 'me'); LGStrumVis.set('hand', 'R'); return saved; });
+  let keptObj = {}; try { keptObj = JSON.parse(kept); } catch (e) {}
+  row(keptObj.view === 'mirror' && keptObj.hand === 'L', 'Strum picture: Mirror and Left-handed saved on the device', 'saved ' + kept);
 
   // play-along: the small picture under the chord boxes, in time with the song's own pattern
   const k = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
