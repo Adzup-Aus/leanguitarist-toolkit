@@ -103,12 +103,17 @@ async function makeWorker({ sw = false } = {}) {
     if (m.type() === 'error' && u.startsWith(origin) && !/^Failed to load resource/.test(t)) errs.push('console error: ' + t.slice(0, 200));
     if (m.type() === 'warning' && /^\[LG ops\] error/.test(t) && !/sign-in: (verify|check) code/.test(t)) errs.push('app error log: ' + t.slice(0, 200));
   });
-  page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u)) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
+  page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u) && !(r.request().resourceType() === 'document' && r.request().frame() === page.mainFrame())) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
   page.on('dialog', d => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
   page.__errs = errs; page.__ctx = ctx;
   return page;
 }
-const WORKERS = Number(process.env.CT_WORKERS || 4);
+// The local copy clicks every row of every list (105 songs, 21 days). A Netlify address is loaded once per
+// control, and Netlify refuses a browser that loads it hundreds of times in a few minutes, so there each long
+// list is tried at its first, middle and last row (the rows share one template, and the local run on every
+// pull request has already clicked each one). CT_FULL=1 clicks every row anywhere; CT_SAMPLE=1 samples locally.
+const SAMPLE = process.env.CT_FULL ? false : process.env.CT_SAMPLE ? true : arg !== 'local';
+const WORKERS = Number(process.env.CT_WORKERS || (arg === 'local' ? 4 : 3));
 const pages = [];
 for (let i = 0; i < WORKERS; i++) pages.push(await makeWorker());
 const page = pages[0], ctx = page.__ctx;
@@ -161,8 +166,18 @@ async function snap(page) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// Netlify sometimes refuses a page load (HTTP 403) when the same address is loaded hundreds of times in a
+// few minutes, as this test does on a preview. A refused load is tried again, up to 3 times, and counted;
+// only a load refused every time fails, and it fails the control being tried
+const refused = { loads: 0, retried: 0 };
 async function fresh(page) {
-  await page.goto(base, { waitUntil: 'load' });
+  for (let t = 1; ; t++) {
+    const r = await page.goto(base, { waitUntil: 'load' });
+    if (r && r.ok()) break;
+    refused.loads++;
+    if (t >= 4) throw new Error(`the host refused the page ${t} times (HTTP ${r ? r.status() : 'no answer'})`);
+    refused.retried++; await sleep(3000 * t);
+  }
   await page.waitForSelector('#nav button', { timeout: 20000 });
   await sleep(400);
   const keep = page.getByText('Keep using it without signing in');
@@ -295,8 +310,7 @@ while (queue.length && screens < MAX_SCREENS) {
   const byKey = {};
   for (const c of list) (byKey[c.key] = byKey[c.key] || []).push(c);
   const picks = [];
-  // every instance; CT_SAMPLE=1 tries only the first, middle and last of a long list (quicker, for trying the script out)
-  for (const cs of Object.values(byKey)) picks.push(...(!process.env.CT_SAMPLE || cs.length <= 12 ? cs : [cs[0], cs[Math.floor(cs.length / 2)], cs[cs.length - 1]]));
+  for (const cs of Object.values(byKey)) picks.push(...(!SAMPLE || cs.length <= 12 ? cs : [cs[0], cs[Math.floor(cs.length / 2)], cs[cs.length - 1]]));
   const where = sname.replace(/^t-/, '');
   const jobs = [];
   for (const c of picks) {
@@ -363,6 +377,7 @@ try {
 } catch (e) { row(false, 'Metronome checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
+row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty');
 await browser.close();
 if (server) server.close();
@@ -371,7 +386,7 @@ if (server) server.close();
 const w = Math.min(70, Math.max(...rows.map(r => r[1].length)));
 const secs = Math.round((Date.now() - t0) / 1000);
 const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' + [...heldHosts].join(', ') + ')' : ''}`;
-console.log(`\nClick test (${arg}, ${base}), ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
+console.log(`\nClick test (${arg}, ${base}), ${SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
 console.log(failed ? `\n${failed} control(s) failed.` : '\nEvery control works.');
 if (process.env.GITHUB_STEP_SUMMARY) {
