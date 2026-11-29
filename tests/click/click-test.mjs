@@ -398,6 +398,18 @@ try {
   const back = () => p.evaluate(() => { lastPull = Date.now(); plLastPull = Date.now(); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
   const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); renderHome(); });
 
+  // The join link is one setting, LGClub.JOIN_URL. While it is null (no live club page yet) the card
+  // shows the price and "Opening soon" with nothing that leads to the club page
+  const noJoin = () => p.evaluate(() => [...document.querySelectorAll('#t-home .fc-card button, #t-home .fc-card a, #fcAcct button, #fcJoin')].filter(e => /Join/.test(e.innerText) || e.id === 'fcJoin').length);
+  const url0 = await p.evaluate(() => LGClub.JOIN_URL);
+  let h0 = await home();
+  if (url0 === null) {
+    row(h0.includes('Opening soon') && h0.includes(PRICE) && (await noJoin()) === 0, 'Club: join link not set yet, card says "Opening soon" with nothing to tap', h0.slice(0, 120));
+    clubRow = null; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+    h0 = await home(); const n0 = await noJoin(); await p.evaluate(() => { closeSignin(); sbUser = null; accessOk = false; renderHome(); });
+    row(h0.includes('Opening soon') && n0 === 0, 'Club: join link not set yet, signed in: Home and account screen offer no Join', h0.slice(0, 80));
+  } else row(true, 'Club: join link set', url0);
+  await p.evaluate(() => { LGClub.JOIN_URL = 'https://offers.leanguitarist.com/club/'; renderHome(); });
   let h = await home();
   row(h.includes('Join the Lean Guitarist Club') && h.includes(PRICE) && h.includes('Already a member? Sign in') && !/US\$/.test(h), 'Club: signed out, Home shows the club card', h.slice(0, 120));
   await p.tap('#t-home .fc-card .fc-btn'); await sleep(300);

@@ -7,7 +7,10 @@
    LGClub.card() returns it, openClub() opens the club sheet.
    Loaded after account.js (uses sb, sbUser, accessOk, showSignin, closeSignin). */
 
-const CLUB_URL="https://offers.leanguitarist.com/club/";
+/* The club's join link. null until the club page or checkout is live (club sale
+   session): the card then shows the price and "Opening soon" with nothing to tap.
+   Turning it on is this one line, e.g. "https://offers.leanguitarist.com/club/". */
+const CLUB_JOIN_URL=null;
 const CLUB_PRICE="$1 for 7 days, then $19 a month. Cancel any time. Included while your membership is active. Charged in US dollars.";
 const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the club page */
 
@@ -97,6 +100,7 @@ const LGClub=(()=>{
   window.addEventListener("pageshow",e=>{ if(e.persisted) onReturn(); });
 
   return {
+    JOIN_URL:CLUB_JOIN_URL,
     isMember, refresh, onReturn, wentToCheckout, stopWaiting, cfg,
     until:()=>isMember()&&until!=null?new Date(until):null,
     /* the end date even after it passed, for the account screen */
@@ -141,7 +145,7 @@ function clubCard(opts){
     '<h3>'+title+'</h3>'+
     '<p>Joakim\'s lesson library, the weekly live class replays and new training, with every app feature.</p>'+
     '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
-    '<button class="btn fc-btn" type="button" onclick="openClub()">Join the Lean Guitarist Club</button>'+
+    (LGClub.JOIN_URL?'<button class="btn fc-btn" type="button" onclick="openClub()">Join the Lean Guitarist Club</button>':'<p class="fc-soon">Opening soon</p>')+
     (signedIn?'':'<button class="btn ghost fc-btn" type="button" onclick="showSignin(\'signin\')">Already a member? Sign in</button>')+
     '</div>';
 }
@@ -165,8 +169,8 @@ function openClub(){
       '<h2 class="gateh" id="siTitle">Join the Lean Guitarist Club</h2>'+
       '<ul class="fc-list"><li>Joakim\'s lesson library, step by step</li><li>The weekly live class replays</li><li>New training made from the library</li><li>Every app feature</li></ul>'+
       '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
-      '<a class="btn sibtn" id="fcJoin" href="'+CLUB_URL+'" target="_blank" rel="noopener" onclick="clubGo()">Join for $1</a>'+
-      '<p class="sismall">Join with the email you use in this app, so your membership finds you here.</p>'+
+      (LGClub.JOIN_URL?'<a class="btn sibtn" id="fcJoin" href="'+esc(String(LGClub.JOIN_URL))+'" target="_blank" rel="noopener" onclick="clubGo()">Join for $1</a>'+
+      '<p class="sismall">Join with the email you use in this app, so your membership finds you here.</p>':'<p class="fc-soon">Opening soon</p>')+
       siBtn("Not now","closeSignin()","ghost");
   }
   g.style.display="flex";
