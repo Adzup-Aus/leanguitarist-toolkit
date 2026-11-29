@@ -223,6 +223,7 @@ function smLead(t,midi,dur){
   g2.gain.value=0.06;
   o.connect(g); o2.connect(g2).connect(g); g.connect(paBus.melody);
   [o,o2,lfo].forEach(x=>{ x.start(t); x.stop(end+0.08); });
+  paBassNotes.push({g:g,start:t,end:end+0.06,peak:0.3}); /* so a speed change ends it before the new beat grid (paCutBass) */
 }
 /* a chord strum for any chord name: the guitar shape when the app has one, else the chord's notes */
 function smStrum(t,chord,dir,v){
@@ -293,8 +294,9 @@ function smTick(t,step){
 function smRenderMap(bi,beat){
   const el=document.getElementById("smMap"); if(!el) return;
   const P=smPlan;
-  if(!P||(!pa.map&&!pa.tune)){ el.innerHTML=""; el.hidden=true; const nw=document.getElementById("smNow"); if(nw) nw.textContent=""; return; }
-  el.hidden=false;
+  const nw=document.getElementById("smNow"), cue=document.getElementById("smCue");
+  if(!P||(!pa.map&&!pa.tune)){ el.innerHTML=""; el.hidden=true; if(nw){ nw.textContent=""; nw.hidden=true; } if(cue) cue.hidden=true; return; }
+  el.hidden=false; if(nw) nw.hidden=false; if(cue) cue.hidden=false;
   let pi=-1; if(bi>=0) pi=P.bars[bi].part;
   el.innerHTML=P.parts.map((p,k)=>{
     const cls=k===pi?" now":(pi>=0&&k<pi?" done":"");
@@ -318,7 +320,7 @@ function smDraw(info){
   smRenderMap(info.bi,info.beat);
   if(nw) nw.textContent=part.name;
   if(st) st.textContent="bar "+(bar.inPart+1)+" of "+part.len+"  ·  bar "+(info.bi+1)+" of "+P.bars.length+" in the song";
-  if(cue) cue.textContent= bar.ring ? "Last chord: let it ring" : (bar.fill&&next ? "Drum fill · "+next.name.replace(/ \d+$/,"")+" next" : (bar.crash&&bar.inPart===0&&part.kind==="chorus" ? "Chorus" : ""));
+  if(cue) cue.textContent= bar.ring ? "Last chord: let it ring" : (bar.fill&&next ? next.name.replace(/ \d+$/,"")+" next" : (bar.crash&&bar.inPart===0&&part.kind==="chorus" ? "Chorus" : ""));
   paMark(info.ci,info.beat);
 }
 function smStopped(){
@@ -351,7 +353,7 @@ function smTuneFor(title){ return (typeof SB_TUNES!=="undefined"&&SB_TUNES[title
 function openTuneAlong(i){
   const s=SB_SONGS[i]; const tune=s&&smTuneFor(s.title); if(!tune) return;
   if(pa.playing) paStop();
-  pa.song={title:s.title,artist:s.author||""}; pa.tune=tune; pa.map=true;
+  pa.song={title:s.title,artist:s.author||""}; pa.tune=tune; /* the player's Song map choice is kept for library songs */
   const seen=[]; tune.sections.forEach(x=>x.bars.forEach(b=>b.c.forEach(c=>{ if(seen.indexOf(c)<0) seen.push(c); })));
   pa.chords=seen; pa.bpm=tune.bpm; pa.parts.tune=true;
   let ov=document.getElementById("paOverlay");
