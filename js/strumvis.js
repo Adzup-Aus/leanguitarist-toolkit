@@ -94,8 +94,8 @@
       g.strokeStyle = mute && amp > 0 ? C.mute : C.string; g.lineWidth = 2.4 - j*0.28; g.beginPath();
       for (let x = 0; x <= w; x += 4) { const a = amp * Math.sin((x/w)*Math.PI) * Math.sin(x*0.22 + pp*9 + j); if (x === 0) g.moveTo(x, y + a); else g.lineTo(x, y + a); }
       g.stroke();
-      g.fillStyle = C.muted; g.font = "700 9px 'Open Sans', sans-serif"; g.textAlign = neckLeft ? "right" : "left";
-      g.fillText(names[j], neckLeft ? w - 4 : 4, y + 3);
+      if (!compact) { g.fillStyle = C.muted; g.font = "700 9px 'Open Sans', sans-serif"; g.textAlign = neckLeft ? "right" : "left";
+        g.fillText(names[j], neckLeft ? w - 4 : 4, y + 3); }
     }
 
     /* the pick: y = sin(pi * step), so it crosses the middle string exactly on each step's time,
@@ -113,12 +113,14 @@
     if (!touch) { g.setLineDash([3,3]); g.strokeStyle = "#5d554c"; g.lineWidth = 1.2; g.stroke(); }
     g.restore();
 
-    /* what this step is, in words */
-    const txt = COUNT[i] + "  " + label(d);
+    /* what was just heard, in words: the same step the count row lights (the pick's look
+       above is set by the step it is nearest, so it fades as it swings into a miss) */
+    const hn = live ? mod8(pp) : i, hd = steps[hn];
+    const txt = COUNT[hn] + "  " + label(hd);
     g.font = (compact ? "700 11px" : "700 13px") + " 'Open Sans', sans-serif";
     const tw = g.measureText(txt).width + 16, bx = neckLeft ? w*0.17 : w*0.83 - tw;
     g.fillStyle = "rgba(255,255,255,.88)"; rr(g, bx, 6, tw, compact ? 19 : 22, 8); g.fill();
-    g.fillStyle = touch ? C.ink : C.muted; g.textAlign = "left"; g.fillText(txt, bx + 8, compact ? 20 : 22);
+    g.fillStyle = hits(hd) ? C.ink : C.muted; g.textAlign = "left"; g.fillText(txt, bx + 8, compact ? 20 : 22);
 
     /* the count row */
     const top = hS + 10, cur = live ? mod8(pp) : -1;
