@@ -72,13 +72,13 @@ create table if not exists private.lesson_holds (
 revoke all on private.lesson_holds from public, anon, authenticated;
 alter table private.lesson_holds enable row level security;
 -- 30 Nov 2026 defaults (FL session; the PRD's numbers 35 and 78 use the 24 Nov list): the four
--- cards that name a commercial song. Duplicates: none held until the intake session names them.
+-- cards that name a commercial song. Duplicates: none (each repeated title on the course website
+-- list appears once in table 876; rows 47 and 48 are two lessons sharing exercises 206 to 209).
 insert into private.lesson_holds (lesson_id, reason) values
   (25, 'names a commercial song (Smoke on the Water): legal check first'),
   (27, 'commercial song (Pretty Woman): legal check first'),
   (59, 'names a commercial song (Jimi Hendrix riff): legal check first'),
-  (60, 'names a commercial song (Oh, Pretty Woman): legal check first'),
-  (48, 'shares exercises 206 to 209 with row 47 (Chord Shapes Needed): duplicate range, second row held until the videos are compared')
+  (60, 'names a commercial song (Oh, Pretty Woman): legal check first')
 on conflict (lesson_id) do nothing;
 
 -- The free taster (Cliff, 30 Nov 2026: lesson 1 open to every signed-in buyer). Lesson 1 of the
@@ -288,7 +288,7 @@ alter table public.practice_log drop constraint if exists practice_log_kind_ok;
 alter table public.practice_log add constraint practice_log_kind_ok
   check (kind in ('timer','tick','routine','drill','metronome','playalong','tuner','song','lesson'));
 
--- Check (the last line should show 2 tables, 3 functions, 5 policies, 5 holds):
+-- Check (the last line should show 2 tables, 3 functions, 5 policies, 4 holds):
 select
   (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('lessons','lesson_progress')) as tables,
   (select count(*) from pg_proc where proname in ('lessons_sync','lesson_play','lesson_skill')) as functions,
