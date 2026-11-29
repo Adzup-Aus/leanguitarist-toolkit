@@ -1,0 +1,2633 @@
+{
+"note": "Lesson cards from Baserow table 876 (LEA112), 30 Nov 2026, only the fields the n8n copy sends. Video ids replaced.",
+"results": [
+{
+"id": 3,
+"Brand": "LEA112",
+"Lesson title": "Fret Hand Position",
+"Exercises": "10a",
+"Order": "10.010",
+"Length (seconds)": "215",
+"What it teaches": "Students will learn proper fretting hand and thumb positioning on the neck of the guitar to avoid muscle cramping. They can identify incorrect high-thumb positioning and correct it by dropping the thumb behind the neck to open up wrist clearance and curl fingers properly. They will also understand how to use the 'finger test' to verify sufficient space between the palm and the neck.",
+"Chords": "G, C",
+"Skill level": "beginner",
+"App tools": [],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-003",
+"Songs named": ""
+},
+{
+"id": 4,
+"Brand": "LEA112",
+"Lesson title": "Rhythm Part 1",
+"Exercises": "11 to 15",
+"Order": "11.000",
+"Length (seconds)": "358",
+"What it teaches": "Students learn foundational strumming mechanics using a muted 'scratch' technique to focus purely on rhythm. They learn to count and strum whole notes, half notes, and quarter notes at 60 BPM while maintaining a continuous up-and-down arm motion. By the end of the lesson, students can combine these note values across multi-measure rhythmic patterns.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-004",
+"Songs named": ""
+},
+{
+"id": 5,
+"Brand": "LEA112",
+"Lesson title": "Reading E & F Notes",
+"Exercises": "16 to 19",
+"Order": "16.000",
+"Length (seconds)": "398",
+"What it teaches": "Students will learn to read and play the notes E (open 1st string) and F (1st fret, 1st string) on standard notation staff. They practice identifying note positions on the top space and top line, playing with downstrokes using the index finger for F. By the end, they can play single-note reading exercises switching between E and F while counting or naming notes aloud.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-005",
+"Songs named": ""
+},
+{
+"id": 6,
+"Brand": "LEA112",
+"Lesson title": "The A minor Chord",
+"Exercises": "20 to 23",
+"Order": "20.000",
+"Length (seconds)": "266",
+"What it teaches": "Students will learn how to build and fret the open A minor (Am) chord. The lesson breaks down finger placement step-by-step, isolating individual fingers and using sequential finger combinations. By practicing lifting and placing fingers deliberately, students develop muscle memory to land the full chord smoothly.",
+"Chords": "Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-006",
+"Songs named": ""
+},
+{
+"id": 7,
+"Brand": "LEA112",
+"Lesson title": "Chord Changes",
+"Exercises": "24 to 26",
+"Order": "24.000",
+"Length (seconds)": "158",
+"What it teaches": "Students will learn how to switch smoothly between the E minor and A minor chords in rhythm. The lesson builds muscle memory and timing for chord transitions across different bar groupings. After this lesson, students can maintain steady strumming while changing between Em and Am.",
+"Chords": "Em, Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-007",
+"Songs named": ""
+},
+{
+"id": 8,
+"Brand": "LEA112",
+"Lesson title": "Reading the G Note",
+"Exercises": "27 to 33",
+"Order": "27.000",
+"Length (seconds)": "497",
+"What it teaches": "A student can locate and play the note G on the third fret of the first string using their third finger and recognize it sitting on top of the top line of the music staff. They can read single-note exercises combining G with previously learned E and F notes on the first string, both with color-coded notes and traditional black-and-white note heads. They can also play each exercise twice in a row, first speaking the note names and then counting beats in four-four time across two-line passages.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-008",
+"Songs named": ""
+},
+{
+"id": 9,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggios",
+"Exercises": "34 to 37",
+"Order": "34.000",
+"Length (seconds)": "193",
+"What it teaches": "Students learn what a harmonic arpeggio is and how to hold a stationary E minor chord while picking individual strings in repeating patterns. They also practice combining downstrokes and upstrokes across specific strings, aiming to build up to a steady tempo of 60 BPM without looking at their picking hand.",
+"Chords": "Em",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-009",
+"Songs named": ""
+},
+{
+"id": 10,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggios",
+"Exercises": "38 to 39",
+"Order": "38.000",
+"Length (seconds)": "110",
+"What it teaches": "After this lesson, a student can pick two-bar harmonic arpeggio phrases over an E minor chord across multiple strings. They can execute eight consecutive eighth-note picking patterns using all downstrokes in Exercise 38 and a combination of downstrokes and an upstroke in Exercise 39. They can also practice these arpeggio phrases starting slowly and building up tempo.",
+"Chords": "Em",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-010",
+"Songs named": ""
+},
+{
+"id": 11,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggios",
+"Exercises": "40 to 42",
+"Order": "40.000",
+"Length (seconds)": "114",
+"What it teaches": "A student can hold an A minor chord shape and pick individual strings cleanly using downstrokes as harmonic arpeggios across Exercises 40, 41, and 42. They can alternate or sweep across strings 5, 4, 3, and 2 while keeping time and gradually building speed without relying on looking at their hands. They can also play a two-bar phrase with an extra beat pickup leading back into the fifth string.",
+"Chords": "Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-011",
+"Songs named": ""
+},
+{
+"id": 12,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggios",
+"Exercises": "43 to 44",
+"Order": "43.000",
+"Length (seconds)": "158",
+"What it teaches": "Students learn how to smoothly transition between open E minor and A minor chords while continuously picking harmonic arpeggios. They practice switching chord shapes immediately after the final picked note of each bar without breaking the rhythmic flow, using both all-downstroke and alternating down-up picking patterns.",
+"Chords": "Em, Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-012",
+"Songs named": ""
+},
+{
+"id": 13,
+"Brand": "LEA112",
+"Lesson title": "Reading",
+"Exercises": "45 to 48",
+"Order": "45.000",
+"Length (seconds)": "227",
+"What it teaches": "Students learn to sight-read and play single-note melodies using the notes C, E, F, and G across the top two strings of the guitar. They also practice maintaining steady rhythmic timing by naming the notes on the first pass and counting beats aloud on the second pass.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-013",
+"Songs named": ""
+},
+{
+"id": 14,
+"Brand": "LEA112",
+"Lesson title": "Reading",
+"Exercises": "49 to 52",
+"Order": "49.000",
+"Length (seconds)": "261",
+"What it teaches": "Students learn to read and play single-note melodies combining C, E, F, and G across the second and first strings. They practice sight-reading standard musical notation with and without color coding. By the end of the lesson, students can play two full lines of notation while maintaining rhythm and counting time.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-014",
+"Songs named": ""
+},
+{
+"id": 15,
+"Brand": "LEA112",
+"Lesson title": "Rhythm Part 2",
+"Exercises": "53 to 60",
+"Order": "53.000",
+"Length (seconds)": "382",
+"What it teaches": "A student can count and strum eighth notes accurately using downstrokes on the number counts and upstrokes on the 'and' subdivisions. They can play varied combinations of quarter notes and eighth-note pairs while muting the strings with the fretting hand. This establishes steady right-hand rhythm control before applying strumming patterns to chords.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-015",
+"Songs named": ""
+},
+{
+"id": 16,
+"Brand": "LEA112",
+"Lesson title": "C Major Scale",
+"Exercises": "61 to 66",
+"Order": "61.000",
+"Length (seconds)": "334",
+"What it teaches": "Students learn the first segment of the open position C major scale broken into four-note cycling patterns. They practice coordinating fretting fingers and picking hand downstrokes across the 5th, 4th, 3rd, and 2nd strings.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-016",
+"Songs named": ""
+},
+{
+"id": 17,
+"Brand": "LEA112",
+"Lesson title": "C Major Scale",
+"Exercises": "67 to 71",
+"Order": "67.000",
+"Length (seconds)": "373",
+"What it teaches": "Students learn to play 4-note ascending and descending scale patterns within the C major scale using eighth-note counting (1 & 2 & 3 & 4). They will develop finger coordination across strings 5, 4, 3, and 2, aiming for a target tempo of 60 bpm.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-017",
+"Songs named": ""
+},
+{
+"id": 18,
+"Brand": "LEA112",
+"Lesson title": "C Major Scale",
+"Exercises": "72 to 75",
+"Order": "72.000",
+"Length (seconds)": "292",
+"What it teaches": "Students will learn to play five-note ascending and descending patterns within the C major open scale using eighth-note rhythms followed by rests. They will practice crossing across multiple strings starting from different scale degrees (C, D, E, and F).",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-018",
+"Songs named": ""
+},
+{
+"id": 19,
+"Brand": "LEA112",
+"Lesson title": "C Major Scale",
+"Exercises": "76 to 78",
+"Order": "76.000",
+"Length (seconds)": "221",
+"What it teaches": "Students learn to play the complete one-octave C major scale across the 5th, 4th, 3rd, and 2nd strings using eighth notes. They practice ascending the scale, descending the scale, and connecting both directions continuously. This develops fretboard coordination, finger independence, and rhythmic subdivision.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-019",
+"Songs named": ""
+},
+{
+"id": 20,
+"Brand": "LEA112",
+"Lesson title": "Reading",
+"Exercises": "79 to 82",
+"Order": "79.000",
+"Length (seconds)": "299",
+"What it teaches": "Students learn to locate and play the note D on the 3rd fret of the second string using their 3rd finger. They practice reading notation and playing exercises combining D with previously learned notes C, E, F, and G across the first and second strings. Students also practice both speaking the note names aloud and counting rhythm while playing.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-020",
+"Songs named": ""
+},
+{
+"id": 21,
+"Brand": "LEA112",
+"Lesson title": "Reading",
+"Exercises": "83 to 85",
+"Order": "83.000",
+"Length (seconds)": "324",
+"What it teaches": "A student can read music notation combining quarter notes, eighth notes, half notes, and whole notes across the notes C, D, E, F, and G. They can say note letter names and count eighth-note subdivisions ('one and two and three and four') steadily in time. They can also transition smoothly from the end of one staff line to the start of the next line without losing their place.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 22,
+"Brand": "LEA112",
+"Lesson title": "Rests",
+"Exercises": "86 to 112",
+"Order": "86.000",
+"Length (seconds)": "776",
+"What it teaches": "A student can stop ringing chord notes cleanly on written rests while counting time. They can mute all strings with the side of the picking palm when a rest appears. They can also count through rhythmic subdivisions and rests across exercises 86 through 112 in preparation for upcoming song work.",
+"Chords": "Em",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 23,
+"Brand": "LEA112",
+"Lesson title": "Song Skill 1",
+"Exercises": "113 to 116",
+"Order": "113.000",
+"Length (seconds)": "558",
+"What it teaches": "Play single-note guitar riffs shifting to second position where finger 1 handles fret 2 and finger 3 handles fret 4. Read basic tab lines using quarter notes and eighth notes across strings 6, 5, and 4. Apply down and alternate picking while maintaining steady rhythm at a slow tempo.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 24,
+"Brand": "LEA112",
+"Lesson title": "Song Skill 1",
+"Exercises": "117 to 120",
+"Order": "117.000",
+"Length (seconds)": "476",
+"What it teaches": "After this lesson, a student can piece together short single-note riffs across the sixth, fifth, and fourth strings while keeping steady eighth-note rhythms. They can apply alternate (down-up) and targeted down-down-up picking patterns to multi-note phrases at tempo. They can also break down trickier string jumps and fret changes slowly before speeding up.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 25,
+"Brand": "LEA112",
+"Lesson title": "Song Skill 2",
+"Exercises": "121 to 123",
+"Order": "121.000",
+"Length (seconds)": "407",
+"What it teaches": "A student can pick two strings simultaneously (strings 4 and 3) with controlled picking-hand stopping and mute strings on a rest beat. They can also fret two-string power-chord shapes (dyads) using fingers 2 and 3 across the open strings and frets 3, 5, and 6 to play the three phrases of the main riff from Smoke on the Water.",
+"Chords": "G5 (open strings 4 and 3), Bb5 (3rd fret on strings 4 and 3), C5 (5th fret on strings 4 and 3), Db5 (6th fret on strings 4 and 3)",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": "Smoke on the Water - Deep Purple"
+},
+{
+"id": 26,
+"Brand": "LEA112",
+"Lesson title": "Song Skill 2",
+"Exercises": "124 to 127",
+"Order": "124.000",
+"Length (seconds)": "441",
+"What it teaches": "A student can execute specific syncopated rhythm patterns and palm/finger muting (rests) on open strings in preparation for song playing.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 27,
+"Brand": "LEA112",
+"Lesson title": "Pretty Woman Complete",
+"Exercises": "127A",
+"Order": "127.010",
+"Length (seconds)": "133",
+"What it teaches": "Students will learn how to play the classic intro guitar riff from 'Pretty Woman'. The lesson covers fret-by-fret single-note picking on the low E, A, and D strings based on an E7 arpeggio pattern.",
+"Chords": "E7",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": "Pretty Woman - Roy Orbison, Pretty Woman - Van Halen"
+},
+{
+"id": 28,
+"Brand": "LEA112",
+"Lesson title": "Learning the C Chord",
+"Exercises": "128 to 131",
+"Order": "128.000",
+"Length (seconds)": "165",
+"What it teaches": "Students learn how to form the open C major chord using a systematic one-finger building method. They practice placing fingers individually, in pairs, and in permutations of three before landing all three fingers simultaneously. After this lesson, students can accurately form and strum the C chord from memory.",
+"Chords": "C",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 29,
+"Brand": "LEA112",
+"Lesson title": "Chord Changes",
+"Exercises": "132 to 136",
+"Order": "132.000",
+"Length (seconds)": "437",
+"What it teaches": "A student can transition smoothly between C major, A minor, and E minor chords across exercises 132 to 136 using common, close, and anchor fingers. They can practice slowly and in loops while keeping steady four-beat time across quarter-note, half-note, and busier rhythmic patterns. They can also choose between two E minor fingerings depending on which transition makes the movement cleaner.",
+"Chords": "C, Am, Em",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 30,
+"Brand": "LEA112",
+"Lesson title": "C Arpeggios",
+"Exercises": "137 to 138",
+"Order": "137.000",
+"Length (seconds)": "242",
+"What it teaches": "Students will learn to play harmonic arpeggios using the C major chord shape. The lesson covers picking strings individually with downstrokes across strings 5, 4, 3, and 2, as well as an ascending and descending picking pattern using downstrokes and upstrokes.",
+"Chords": "C",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 31,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggio Patterns",
+"Exercises": "146 to 149",
+"Order": "146.000",
+"Length (seconds)": "220",
+"What it teaches": "A student can perform four distinct picking patterns for harmonic arpeggios across the top four guitar strings, starting with a root note on the fourth string. They can execute these patterns using either open strings or while holding an A minor chord, practicing combinations of downstrokes, upstrokes, and alternating picking across non-adjacent strings.",
+"Chords": "Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 32,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggio Patterns",
+"Exercises": "150 to 153",
+"Order": "150.000",
+"Length (seconds)": "224",
+"What it teaches": "Students will learn four harmonic arpeggio picking patterns starting from an open fifth-string root note (or holding a C chord). The exercises cover strings 5, 3, 2, and 1, skipping the fourth string, using different combinations of downstrokes and upstrokes.",
+"Chords": "C",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 33,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggios Patterns",
+"Exercises": "154 to 157",
+"Order": "154.000",
+"Length (seconds)": "167",
+"What it teaches": "Students learn how to play harmonic arpeggio picking patterns with alternating root notes across the fourth and fifth strings while skipping the fourth string during the second half of the measure. They practice three distinct picking approaches for these string-skipping patterns: all downstrokes, a downstroke followed by three upstrokes, and strict alternate picking. Students also learn to monitor their picking hand visually to maintain accuracy during string skips.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 34,
+"Brand": "LEA112",
+"Lesson title": "Harmonic Arpeggio Patterns",
+"Exercises": "158 to 161",
+"Order": "158.000",
+"Length (seconds)": "231",
+"What it teaches": "Students learn to play two-bar harmonic arpeggio patterns over a static G chord while cycling through alternating bass strings (6th, 5th, 4th, and back to 5th). The lesson progresses through four distinct picking combinations using downstrokes, upstrokes, and strict alternate picking across the top three treble strings.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 35,
+"Brand": "LEA112",
+"Lesson title": "Reading B Note",
+"Exercises": "162 to 168",
+"Order": "162.000",
+"Length (seconds)": "248",
+"What it teaches": "Students will learn to read and play the open second string B note on standard music notation. They practice identifying the middle line note on the staff and playing it across various rhythmic configurations at 60 bpm. This reinforces fundamental sight-reading and open string picking technique.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 36,
+"Brand": "LEA112",
+"Lesson title": "The G Major Chord",
+"Exercises": "169 to 172",
+"Order": "169.000",
+"Length (seconds)": "372",
+"What it teaches": "Form the full three-finger G major chord shape accurately. Build muscle memory through incremental single-finger and two-finger placement drills. Place all three fingers together reliably on the fretboard.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 37,
+"Brand": "LEA112",
+"Lesson title": "G Chord Changes",
+"Exercises": "173 to 175",
+"Order": "173.000",
+"Length (seconds)": "429",
+"What it teaches": "Students can switch smoothly between the G major chord and E minor using the shared first finger on the second fret of the fifth string as an anchor. They can also transition between G and A minor, and between G and C major, by using lead fingers to guide chord changes in half-note and quarter-note rhythmic patterns. After practicing these movements, students can play through short progressions alternating G with Em, Am, and C in steady four-beat time.",
+"Chords": "G, Em, Am, C",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 38,
+"Brand": "LEA112",
+"Lesson title": "G Chord Changes",
+"Exercises": "176 to 177",
+"Order": "176.000",
+"Length (seconds)": "318",
+"What it teaches": "A student can transition smoothly between G, E minor, C, and A minor using common fingers and a lead finger. They can play chord progressions in time using an eighth-note-on-beat-one downstroke pattern and a down-down-up-down-down strumming pattern. They can also isolate and practice tricky chord shifts slowly before playing through full progressions.",
+"Chords": "G, E minor, C, A minor",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 39,
+"Brand": "LEA112",
+"Lesson title": "G Arpeggios",
+"Exercises": "178 to 181",
+"Order": "178.000",
+"Length (seconds)": "328",
+"What it teaches": "A student can hold a G chord shape while picking individual notes across the strings in rhythmic arpeggio patterns. They can execute alternating downstrokes and upstrokes across adjacent and string-skipping sequences while counting beats and subdivisions. They can also link consecutive arpeggio repetitions smoothly in time.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 40,
+"Brand": "LEA112",
+"Lesson title": "The D Chord",
+"Exercises": "185 to 188",
+"Order": "185.000",
+"Length (seconds)": "231",
+"What it teaches": "A student can form a D major chord across the top four strings (strings four, three, two, and one) while avoiding strings six and five. They can build finger placement accuracy and muscle memory using single-finger repetitions, two-finger combinations, three-finger combinations, and full-chord placement drills. They also know how to keep the fretting thumb behind the neck and position fingers close to the fret wires for cleaner sound.",
+"Chords": "D",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 41,
+"Brand": "LEA112",
+"Lesson title": "D Chord Changes",
+"Exercises": "189 to 191",
+"Order": "189.000",
+"Length (seconds)": "296",
+"What it teaches": "Students will learn how to transition smoothly to and from the D chord with various open chords including Em, G, C, and Am. They will practice switching between these chords using half-note, quarter-note, and eighth-note rhythmic patterns. By the end of the lesson, students can loop these chord sequences continuously to build transition speed and muscle memory.",
+"Chords": "D, Em, G, C, Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 42,
+"Brand": "LEA112",
+"Lesson title": "D Chord Changes",
+"Exercises": "192 to 193",
+"Order": "192.000",
+"Length (seconds)": "179",
+"What it teaches": "A student can play quarter-note strums with an eighth note on beat two across G, Em, C, and D chords in Exercise 192. In Exercise 193, the student can switch chords every two beats through a G, Am, C, and D progression in time. This builds smoother chord transitions and rhythm control before moving into arpeggios.",
+"Chords": "G, Em, C, D, Am",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 43,
+"Brand": "LEA112",
+"Lesson title": "D Arpeggios",
+"Exercises": "194 to 197",
+"Order": "194.000",
+"Length (seconds)": "328",
+"What it teaches": "Students learn to hold a static open D major chord shape while picking four distinct harmonic arpeggio patterns across strings 4 through 1. They practice controlling specific alternate and directional picking patterns on eighth-note rhythms while keeping a steady beat.",
+"Chords": "D",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 44,
+"Brand": "LEA112",
+"Lesson title": "Rhythm 3",
+"Exercises": "198 to 200",
+"Order": "198.000",
+"Length (seconds)": "265",
+"What it teaches": "After this lesson, a student can count and strum rhythm patterns containing tied notes across quarter and eighth notes. They can hold a tied note for its combined beat value while keeping their strumming arm moving steadily up and down. They can also practice these rhythms muted as scratches before adding chords.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 45,
+"Brand": "LEA112",
+"Lesson title": "Rhythm 3",
+"Exercises": "201 to 203",
+"Order": "201.000",
+"Length (seconds)": "250",
+"What it teaches": "This lesson teaches students how to perform eighth-note strumming patterns with ties and ghost strums. Students learn to maintain continuous hand motion while skipping the string strike on tied downbeats. By the end, they can execute complex syncopated rhythms with consecutive ties across beats two and three.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 46,
+"Brand": "LEA112",
+"Lesson title": "Rhythm 3",
+"Exercises": "204 to 205",
+"Order": "204.000",
+"Length (seconds)": "167",
+"What it teaches": "A student can read, count, and strum two eighth-note syncopated rhythm patterns using ties across beats. They learn to play Exercise 204, which ties the 'and' of 3 to beat 4 and omits the 'and' of 4, and Exercise 205, which uses continuous eighth notes with ties across both beats 2 and 4.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 47,
+"Brand": "LEA112",
+"Lesson title": "Chord Shapes Needed",
+"Exercises": "206 to 209",
+"Order": "206.000",
+"Length (seconds)": "301",
+"What it teaches": "Students learn what power chords are\u2014two-note chords consisting of a root note and a fifth\u2014and how they are named with a letter followed by the number 5. They also learn how to finger and selectively pick or strum four foundational power chord shapes (E5, A5, D5, and B5) while using their fretting hand to mute adjacent unused strings.",
+"Chords": "E5, A5, D5, B5, C (mentioned as prior knowledge), G (mentioned as prior knowledge), Am (mentioned as prior knowledge), Em (mentioned as prior knowledge), D (mentioned as prior knowledge)",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 48,
+"Brand": "LEA112",
+"Lesson title": "Power Chord Changes",
+"Exercises": "206 to 209",
+"Order": "206.000",
+"Length (seconds)": "219",
+"What it teaches": "A student can play two-string power chords on the E5, A5, D5, and B5 shapes at a slow practice pace working toward 60 BPM. They can direct their picking hand to hit only the two target strings cleanly and evenly. They can also lightly rest a fretting finger on the adjacent higher string to mute unwanted string noise.",
+"Chords": "E5 power chord, A5 power chord, D5 power chord, B5 power chord",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 49,
+"Brand": "LEA112",
+"Lesson title": "Power Chord Changes",
+"Exercises": "210 to 213",
+"Order": "210.000",
+"Length (seconds)": "279",
+"What it teaches": "After this lesson, a student can switch between two-note power chords in time using a one-and-two-three-four count with the second chord landing on beat three. The student can aim the picking hand accurately at specific string pairs and practice placing or lifting the third finger cleanly when switching to a B5 power chord. They can also sustain these two-chord power-chord loops for extended repetition to build endurance and consistency.",
+"Chords": "E5, A5, D5, B5",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 50,
+"Brand": "LEA112",
+"Lesson title": "Power Chord Changes",
+"Exercises": "214 to 216",
+"Order": "214.000",
+"Length (seconds)": "293",
+"What it teaches": "Students learn to transition smoothly between open-position power chords (A5, D5, and E5) and the fretted B5 power chord on the fifth string. They practice using their first finger as an anchor or target finger to execute larger fretboard jumps cleanly in time. By the end of the lesson, students can play a two-bar progression combining E5, A5, and B5 using eighth-note and half-note rhythms.",
+"Chords": "A5, B5, D5, E5",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 51,
+"Brand": "LEA112",
+"Lesson title": "Power Chord Changes",
+"Exercises": "217 to 218",
+"Order": "217.000",
+"Length (seconds)": "214",
+"What it teaches": "A student can play two-bar power chord change exercises moving between A5, D5, and E5, and between B5, D5, and A5. They can use a first-finger anchor and jump approach to switch across adjacent strings smoothly. They can also count and play the two-bar eighth-note rhythm four times in a row without stopping.",
+"Chords": "A5, D5, E5, B5",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 52,
+"Brand": "LEA112",
+"Lesson title": "Power Chord Changes",
+"Exercises": "219",
+"Order": "219.000",
+"Length (seconds)": "285",
+"What it teaches": "A student can play a four-bar power chord progression switching between E5, A5, and B5. They will build rhythmic control by gradually adding eighth-note strums across the first three bars while keeping the chord order identical. Finally, they learn to execute a crisp quarter-note rest on beat three of the final bar using palm/hand muting.",
+"Chords": "E5, A5, B5",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4296,
+"value": "strums",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 53,
+"Brand": "LEA112",
+"Lesson title": "Palm Muting",
+"Exercises": "219.1",
+"Order": "219.100",
+"Length (seconds)": "175",
+"What it teaches": "Students will learn how to execute the palm muting technique using the fleshy side of their picking hand near the bridge. They will learn how to apply palm muting to open strings and power chords. After this lesson, students can incorporate palm muting into power chord rhythm progressions such as Exercise 219.",
+"Chords": "E5, A5, B5, D5",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 54,
+"Brand": "LEA112",
+"Lesson title": "G Major Scale",
+"Exercises": "220 to 226",
+"Order": "220.000",
+"Length (seconds)": "357",
+"What it teaches": "Students learn to play the lower octave of the G major scale across the sixth, fifth, fourth, and third strings using alternate (down-up) picking. They practice broken-down three-note segments and string crossings before connecting all the notes from the third fret on the sixth string up to the open third string. By the end of the lesson, they can smoothly navigate the fourth-fret pinky stretch on the fourth string and play the complete first octave in rhythm.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 55,
+"Brand": "LEA112",
+"Lesson title": "G Major Scale",
+"Exercises": "227 to 233",
+"Order": "227.000",
+"Length (seconds)": "357",
+"What it teaches": "A student can play and connect short note fragments across strings 3, 2, and 1 using alternate down-up picking. They can move smoothly up and back down the second octave of the G major scale from the open third string to the third fret of the first string. They can also keep steady time with eighth-note counts and rests across each exercise.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 56,
+"Brand": "LEA112",
+"Lesson title": "G Major Scale",
+"Exercises": "234",
+"Order": "234.000",
+"Length (seconds)": "127",
+"What it teaches": "Students will learn to play a full two-octave G major scale on the guitar, connecting low G on the sixth string to high G on the first string. They will practice playing smoothly ascending and descending in eighth notes without repeating the highest note.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 57,
+"Brand": "LEA112",
+"Lesson title": "E minor Pentatonic Scale",
+"Exercises": "235 to 237",
+"Order": "235.000",
+"Length (seconds)": "254",
+"What it teaches": "Students will learn the theory and structure of the E minor pentatonic scale, including its 5-note characteristic and two-notes-per-string layout. They will practice building the lower register of the scale note by note across the 6th, 5th, and 4th strings using alternate picking. By the end of the lesson, students can accurately play exercises 235 through 237 with proper timing and down-up pick strokes.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 58,
+"Brand": "LEA112",
+"Lesson title": "E minor Pentatonic Scale",
+"Exercises": "238 to 241",
+"Order": "238.000",
+"Length (seconds)": "256",
+"What it teaches": "A student can play expanding E minor pentatonic scale patterns across exercises 238 through 241 while counting eighth-note and quarter-note rhythms. They can coordinate alternate down and up picking strokes as new open and fretted strings are added. They can also ascend and descend through the pattern up to the open first string E note.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 59,
+"Brand": "LEA112",
+"Lesson title": "E minor Pentatonic Scale",
+"Exercises": "242 to 244",
+"Order": "242.000",
+"Length (seconds)": "269",
+"What it teaches": "Students learn to play three melodic riffs and melodic sequences derived from the open E minor pentatonic scale. The lesson demonstrates proper fret-hand positioning, alternate string picking, and counting rhythms including eighth-note subdivisions. By the end of the lesson, students can perform these pentatonic riffs in steady time, including a classic Jimi Hendrix style riff.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": "Unspecified Jimi Hendrix song (riff inspired by Jimi Hendrix)"
+},
+{
+"id": 60,
+"Brand": "LEA112",
+"Lesson title": "Melodic Arpeggios",
+"Exercises": "245 to 248",
+"Order": "245.000",
+"Length (seconds)": "323",
+"What it teaches": "Students learn the concept of melodic arpeggios where individual chord tones are played distinctly rather than ringing out together. They can play ascending and descending C major melodic arpeggio patterns across strings 5 to 2 using alternate finger placement. By the end of the lesson, they can perform these exercises smoothly at 50 bpm including eighth-note patterns.",
+"Chords": "C",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": "Oh, Pretty Woman - Roy Orbison"
+},
+{
+"id": 61,
+"Brand": "LEA112",
+"Lesson title": "Melodic Arpeggios",
+"Exercises": "249 to 252",
+"Order": "249.000",
+"Length (seconds)": "202",
+"What it teaches": "Students learn to play melodic arpeggios in G major using scale-style left-hand fingering rather than a standard open chord grip. Starting with two-note intervals, the lesson progressively adds chord tones across the sixth, fifth, fourth, and third strings using all downstrokes. By the end of the lesson, students can play an ascending and descending G major arpeggio pattern using eighth notes.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+},
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 62,
+"Brand": "LEA112",
+"Lesson title": "Melodic Arpeggios",
+"Exercises": "253 to 256",
+"Order": "253.000",
+"Length (seconds)": "163",
+"What it teaches": "Students learn to play melodic arpeggio patterns across strings 3, 2, and 1 based on the G major chord. They practice picking open G and B strings, fretting D on the 2nd string, and fretting G on the 1st string. By the end, they can play ascending and descending arpeggios in eighth-note rhythms.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 63,
+"Brand": "LEA112",
+"Lesson title": "Melodic Arpeggios",
+"Exercises": "257 to 259",
+"Order": "257.000",
+"Length (seconds)": "299",
+"What it teaches": "Students learn to play a two-octave G melodic arpeggio ascending and descending. After this lesson, students can fluidly connect notes across all six strings in eighth-note rhythms at slow and goal tempos.",
+"Chords": "G",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4290,
+"value": "On the NAS",
+"color": "dark-green"
+},
+"Bunny video id": null,
+"Songs named": ""
+},
+{
+"id": 64,
+"Brand": "LEA112",
+"Lesson title": "Picking and Intro",
+"Exercises": "1",
+"Order": "1.000",
+"Length (seconds)": "475",
+"What it teaches": "The student learns how to hold a guitar pick properly between the index finger and thumb, as well as how to brace the picking hand against the guitar. They can practice basic picking technique on an open string using downstrokes, upstrokes, and alternate picking (down-up).",
+"Chords": "",
+"Skill level": "first lesson",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-064",
+"Songs named": ""
+},
+{
+"id": 65,
+"Brand": "LEA112",
+"Lesson title": "Working with a Metronome (Lesson)",
+"Exercises": "1a",
+"Order": "0.200",
+"Length (seconds)": "272",
+"What it teaches": "Students learn the purpose of a metronome and how to count in time with its clicks. They learn to synchronize a single pick on the downbeat after a 4-beat count-in, and then progress to picking four consecutive quarter-note beats in time.",
+"Chords": "",
+"Skill level": "first lesson",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-065",
+"Songs named": ""
+},
+{
+"id": 66,
+"Brand": "LEA112",
+"Lesson title": "Learning the Strings Names",
+"Exercises": "1b",
+"Order": "0.300",
+"Length (seconds)": "141",
+"What it teaches": "Students learn the letter names of the six guitar strings from string 1 to string 6 (E, B, G, D, A, E). They learn a mnemonic phrase to easily remember the order of the open strings from thinnest to thickest.",
+"Chords": "",
+"Skill level": "first lesson",
+"App tools": [
+{
+"id": 4293,
+"value": "tuner",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-066",
+"Songs named": ""
+},
+{
+"id": 67,
+"Brand": "LEA112",
+"Lesson title": "Guitar Basics",
+"Exercises": "1c",
+"Order": "0.100",
+"Length (seconds)": "352",
+"What it teaches": "Identify the primary parts of the guitar including the body, neck, fretboard, and headstock. Understand string numbering from 1 to 6 and fret locations across the neck. Identify fretting-hand finger numbers 1 through 4 to place fingers on specified strings and frets.",
+"Chords": "",
+"Skill level": "first lesson",
+"App tools": [],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-067",
+"Songs named": ""
+},
+{
+"id": 68,
+"Brand": "LEA112",
+"Lesson title": "Picking Exercise #2",
+"Exercises": "2",
+"Order": "2.000",
+"Length (seconds)": "104",
+"What it teaches": "Students will learn how to pick across two adjacent strings using alternate picking. They will practice picking down on string 6 and up on string 5 using just the tip of the flat pick while keeping the picking hand anchored.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-068",
+"Songs named": ""
+},
+{
+"id": 69,
+"Brand": "LEA112",
+"Lesson title": "Picking Exercise #3",
+"Exercises": "3",
+"Order": "3.000",
+"Length (seconds)": "104",
+"What it teaches": "Students learn to perform alternate picking across strings 6 and 5 starting with an upstroke on the 6th string and followed by a downstroke on the 5th string. It develops control, consistency, and clean pick hand placement when initiating strokes with an upstroke.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+},
+{
+"id": 4298,
+"value": "play-along",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-069",
+"Songs named": ""
+},
+{
+"id": 70,
+"Brand": "LEA112",
+"Lesson title": "Picking Exercise #4",
+"Exercises": "4",
+"Order": "4.000",
+"Length (seconds)": "57",
+"What it teaches": "Students will learn to alternate picking downward between the 6th and 5th strings in a steady rhythm. They will practice reading standard music notation and tablature while coordinating the picking hand across adjacent bass strings.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-070",
+"Songs named": ""
+},
+{
+"id": 71,
+"Brand": "LEA112",
+"Lesson title": "Picking Exercise #5",
+"Exercises": "5",
+"Order": "5.000",
+"Length (seconds)": "51",
+"What it teaches": "Students will learn how to execute consecutive upstroke picking across the sixth and fifth strings. They will practice maintaining steady timing while repeating upward pick motions across adjacent low strings.",
+"Chords": "",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4294,
+"value": "metronome",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-071",
+"Songs named": ""
+},
+{
+"id": 72,
+"Brand": "LEA112",
+"Lesson title": "E minor Chord",
+"Exercises": "6 to 10",
+"Order": "6.000",
+"Length (seconds)": "251",
+"What it teaches": "The student learns how to form and fret the E minor chord using a step-by-step fingering routine. They learn to place fingers 1 and 2 individually, sequentially in both orders, and together simultaneously. This builds finger independence and precision for clean chord transitions.",
+"Chords": "Em",
+"Skill level": "beginner",
+"App tools": [
+{
+"id": 4295,
+"value": "chords",
+"color": "light-blue"
+},
+{
+"id": 4297,
+"value": "drill",
+"color": "light-blue"
+}
+],
+"Practice tool": null,
+"Practice setting": null,
+"Practice tempo (bpm)": null,
+"Book pages": null,
+"Status": {
+"id": 4291,
+"value": "Hosted",
+"color": "red"
+},
+"Bunny video id": "test-video-072",
+"Songs named": ""
+}
+]
+}

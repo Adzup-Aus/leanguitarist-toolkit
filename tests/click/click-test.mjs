@@ -517,7 +517,8 @@ try {
   const iso = ms => new Date(Date.now() + ms).toISOString();
   await p.route(/\/rest\/v1\/lessons\?/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(L) }));
   // the practice log the played player sends to and reads back (minutes watched go there)
-  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') held++; return r.fulfill({ status: r.request().method() === 'GET' ? 200 : 201, contentType: 'application/json', body: '[]' }); });
+  let plRows = [];
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; try { plRows.push(...[].concat(JSON.parse(r.request().postData() || '[]'))); } catch (_) {} return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); } return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(plRows.map(x => ({ id: x.id, day: x.day, kind: x.kind, seconds: x.seconds, routine_day: x.routine_day }))) }); });
   await p.route(/\/rest\/v1\/lesson_progress/, async r => {
     const m = r.request().method(), one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
     if (m === 'GET') { const id = Number((r.request().url().match(/lesson_id=eq\.(\d+)/) || [])[1]); const rows = id ? srvProg.filter(x => x.lesson_id === id) : srvProg; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? (rows[0] || null) : rows) }); }
@@ -579,8 +580,9 @@ try {
   const wrote = writes.find(w => w.body && w.body.lesson_id === 9002 && w.body.done_at) || writes.find(w => w.m === 'PATCH' && w.body.done_at);
   row(!!wrote, 'Lessons: the tick is saved to the account', wrote ? `${wrote.m} lesson_progress done_at ${String(wrote.body.done_at).slice(0, 16)}` : 'no write');
   await p.evaluate(() => switchTab('home')); await sleep(300);
-  const pl = await p.evaluate(() => JSON.parse(localStorage.getItem('lg_plog') || '[]').filter(e => e.k === 'lesson').reduce((a, e) => a + e.s, 0));
-  row(pl >= 140, 'Lessons: minutes watched go into the practice log (kind lesson)', pl + ' seconds logged');
+  await sleep(1500);
+  const pl = plRows.filter(e => e.kind === 'lesson').reduce((a, e) => a + (e.seconds || 0), 0);
+  row(pl >= 140, 'Lessons: minutes watched go into the practice log (kind lesson)', pl + ' seconds sent as kind lesson');
   t = await txt('#t-home .fl-today');
   row(/lesson three/.test(t), "Home: Today's lesson moves on to the next lesson not done (lessons one and two done)", t.slice(0, 80));
   // un-tick by hand, tick by hand
