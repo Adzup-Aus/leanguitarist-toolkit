@@ -201,12 +201,12 @@ function clubHomeCard(){ return LGClub.isMember()?clubOpenCard():clubCard(); }
 function openClub(){
   const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
   if(LGClub.isMember()){
-    b.innerHTML='<div class="k">Lean Guitarist Club</div>'+
+    b.innerHTML='<div class="k fc-sheet">Lean Guitarist Club</div>'+
       '<h2 class="gateh" id="siTitle">You\'re in the club</h2>'+
       '<p class="gatep">'+esc(clubLine())+'</p>'+
       siBtn("Back to the app","closeSignin()");
   } else {
-    b.innerHTML='<div class="k">Lean Guitarist Club</div>'+
+    b.innerHTML='<div class="k fc-sheet">Lean Guitarist Club</div>'+
       '<h2 class="gateh" id="siTitle">Join the Lean Guitarist Club</h2>'+
       '<ul class="fc-list"><li>Joakim\'s lesson library, step by step</li><li>The weekly live class replays</li><li>New training made from the library</li><li>Every app feature</li></ul>'+
       '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
@@ -228,5 +228,7 @@ function clubCheckNow(){
 LGClub.onChange(()=>{
   if(typeof renderHome==="function") renderHome();
   const b=document.getElementById("siBody"), g=document.getElementById("loginGate");
-  if(b && g && g.style.display!=="none" && b.querySelector("#fcAcct")) showSignin("account");
+  if(!b || !g || g.style.display==="none") return;
+  if(b.querySelector("#fcAcct")) showSignin("account");
+  else if(b.querySelector(".fc-sheet")) openClub(); /* an open club sheet shows the change too */
 });

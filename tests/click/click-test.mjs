@@ -474,6 +474,13 @@ try {
   await back(); await sleep(600); h = await home();
   const tripGone = await p.evaluate(() => localStorage.getItem('lg_club_checkout'));
   row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !tripGone, 'Club: a trip to the club page over 30 minutes ago: Join shows, trip cleared', h.slice(0, 70));
+  // (outside check round 3) the club sheet open while access arrives turns into "You're in the club"
+  clubRow = null; await signIn(); await p.evaluate(() => openClub()); await sleep(200);
+  const sh0 = await p.evaluate(() => !!document.getElementById('fcJoin'));
+  clubRow = { club_until: iso(7 * 864e5), club_status: 'trial' }; await p.evaluate(() => LGClub.refresh()); await sleep(300);
+  const sh1 = await p.evaluate(() => ({ join: !!document.getElementById('fcJoin'), text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }));
+  await p.evaluate(() => closeSignin());
+  row(sh0 && !sh1.join && /You're in the club/.test(sh1.text), 'Club: the club sheet open when access arrives redraws to "You\'re in the club"', sh1.text.slice(0, 80));
   // (outside check round 2) the waiting card ends 30 minutes after the trip even while the app stays open
   clubRow = null; await signIn();
   await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 30 * 60000 + 2000, user: 'click-test-user' })));
