@@ -1,0 +1,17 @@
+/* FC: the Lean Guitarist Club card, sheet and account line (js/club.js). */
+.fc-card{border-color:var(--red)}
+.fc-card .k{color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.fc-card h3{font-size:19px;margin:4px 0 6px}
+.fc-card p{font-size:13.5px;line-height:1.5;color:var(--muted);margin:0 0 10px}
+.fc-card .fc-price,.gate .fc-price{font-size:12.5px;line-height:1.45;color:var(--ink);font-weight:600}
+.fc-card .fc-btn{width:100%;justify-content:center;margin-top:6px}
+.fc-card.fc-in{border-color:#048c0d}
+.fc-card.fc-in .k{color:#048c0d}
+.fc-card.fc-in p{margin:0}
+.fc-card.fc-wait{border-style:dashed}
+.gate .fc-list{text-align:left;margin:0 0 12px;padding-left:20px;font-size:13.5px;line-height:1.6;color:var(--ink)}
+.gate .fc-price{margin:0 0 14px}
+.gate .fc-acct{background:#faf7f3;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px;text-align:left;font-size:13px;line-height:1.45}
+.gate .fc-acct b{display:block;font-size:13.5px;margin-bottom:2px}
+.gate .fc-acct span{display:block;color:var(--muted)}
+.gate .fc-acct .sibtn{margin:10px 0 0}
