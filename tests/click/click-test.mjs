@@ -450,11 +450,11 @@ try {
   row(ys[0].y > 0.9 && ys[1].y > 0.9 && ys[2].y < -0.9 && dbl.swung.includes(3) && dbl.swung.includes(4) && dbl.rest === 4.5, 'Strum: Step on a same-way pair (Rock Drive), and two quick taps',
     `after D, D, U the pick rests at ${ys.map(f => f.y.toFixed(2)).join(', ')} (1 = past the high e, -1 = past the low E); two quick taps swung through steps ${dbl.swung.join(', ')} and rested at ${dbl.rest}`);
   // Step strokes still queued are silenced by Play (they have their own output), and their lights cancelled
-  for (let k = 0; k < 3; k++) await page.tap('#svp-4 .sv-step');
-  await page.tap('#patbtn-4'); await sleep(50);
+  for (let k = 0; k < 3; k++) await page.tap('#svp-2 .sv-step');   // the Rock Drive panel, open from the check above
+  await page.tap('#patbtn-2'); await sleep(50);
   const cut = await page.evaluate(() => ({ out: svStepOut === null, timers: svStepTimers.length, queued: svView ? svView.shots.length : -1, running: !!svRun }));
   row(cut.out && cut.timers === 0 && cut.queued === 0 && cut.running, 'Strum: Play silences Step strokes still queued', `Step output closed ${cut.out}, light timers ${cut.timers}, strokes queued ${cut.queued}, pattern playing ${cut.running}`);
-  await page.tap('#patbtn-4'); await sleep(150);
+  await page.tap('#patbtn-2'); await sleep(150);
   await page.tap('#patbtn-0'); await sleep(400); r = await run(); const other = await page.evaluate(() => [!document.getElementById('svp-0').hidden, document.getElementById('svp-4').hidden]);
   row(r && r.idx === 0 && other[0] && other[1], 'Strum: Play on another pattern moves the picture there', `playing pattern ${r && r.idx}, its panel shown ${other[0]}, the old one closed ${other[1]}`);
   await page.evaluate(() => seqStop()); await sleep(100);
