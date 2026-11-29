@@ -11,8 +11,10 @@
    with the step's AudioContext time, so the pick crosses the strings when the strum is heard.
 
    const v = LGStrumVis.create(canvas, { steps: PATTERNS[i].steps, compact: false });
-   v.mark(time, step, spt)   a step booked at `time` (step counts eighths from the start;
-                             the pattern step is step % 8)
+   v.mark(time, step, spt[, what])  a step booked at `time` (step counts eighths from the start;
+                             the pattern step is step % its length, 8, or 6 for 3 beats a bar);
+                             `what` ("D", "U", "x" or "-") when the step plays something other
+                             than the pattern (a song's last bar, say)
    v.start() / v.stop()      start drawing in time / stop and draw the resting picture
    v.once(time, step, spt)   Step mode: one strum swung through, then the pick rests
    v.setSteps(steps), v.redraw(), v.destroy()
@@ -55,10 +57,13 @@
   const handDir = i => i % 2 === 0 ? "D" : "U";   // down on the beat, up on the "and"
   /* the way the pick crosses the strings on step n: the strum's own direction (some patterns
      strum down on an "and" or up on a beat), else the hand's natural one (a miss, a muted chk) */
-  const dirOf = (steps, n) => { const d = steps[mod8(n)]; return d === "D" || d === "U" ? d : handDir(mod8(n)); };
+  const dirOf = (src, n) => { const d = at(src, n); return d === "D" || d === "U" ? d : handDir(Math.floor(n)); };
   const hits = d => d === "D" || d === "U" || d === "x";
   const label = d => d === "D" ? "Down" : d === "U" ? "Up" : d === "x" ? "Chk (muted)" : "Miss: keep moving";
-  const mod8 = n => ((Math.floor(n) % 8) + 8) % 8;
+  const modL = (n, L) => ((Math.floor(n) % L) + L) % L;
+  /* what step n (counted from the start) plays: src is the pattern (8 steps, or 6 for 3 beats
+     a bar), or a function of n when the caller said what a booked step really plays */
+  const at = (src, n) => typeof src === "function" ? src(Math.floor(n)) : src[modL(n, src.length)];
 
   function glyph(g,d,i,x,y,s,lit){
     if (d === "x") { cross(g,x,y,s,lit ? "#fff" : C.red, 1); return; }
@@ -71,8 +76,8 @@
   function motion(steps, pp){
     const k0 = Math.floor(pp), f = pp - k0, d0 = dirOf(steps, k0), d1 = dirOf(steps, k0 + 1), s0 = d0 === "D" ? 1 : -1;
     const same = d0 === d1, w = (same ? 2 : 1) * Math.PI;
-    const i = mod8(pp + 0.5);
-    return { y: s0 * Math.sin(w * f), down: s0 * Math.cos(w * f) >= 0, i, touch: hits(steps[i]) && !(same && f > 0.3 && f < 0.7) };
+    const i = Math.round(pp);
+    return { y: s0 * Math.sin(w * f), down: s0 * Math.cos(w * f) >= 0, i, touch: hits(at(steps, i)) && !(same && f > 0.3 && f < 0.7) };
   }
   function draw(v){
     const cv = v.canvas, r = window.devicePixelRatio || 1, w = cv.clientWidth;
@@ -81,7 +86,7 @@
     const cw = (w - 16) / 8, h = hS + 10 + (cw - 4) + 16;
     if (cv._w !== w || cv._r !== r || cv._h !== h) { cv.width = Math.round(w*r); cv.height = Math.round(h*r); cv.style.height = h + "px"; cv._w = w; cv._r = r; cv._h = h; }
     const g = cv.getContext("2d"); g.setTransform(r,0,0,r,0,0); g.clearRect(0,0,w,h);
-    const steps = v.steps, p = v.pos(), live = p !== null, pp = live ? p : (v.rest != null ? v.rest : 0.22);
+    const steps = v.steps, L = steps.length, kind = n => v.kindAt(n), p = v.pos(), live = p !== null, pp = live ? p : (v.rest != null ? v.rest : 0.22);
     // my view, right-handed: the neck points to my left; the mirror (a teacher facing me) and left-handed each flip it
     const neckLeft = (cfg.view === "me") === (cfg.hand === "R");
 
@@ -95,7 +100,7 @@
     let amp = 0, mute = false;
     if (live && !still()) {
       for (let b = Math.floor(pp); b >= Math.floor(pp) - 6; b--) {
-        const d = steps[mod8(b)];
+        const d = kind(b);
         if (d === "D" || d === "U") { amp = Math.exp(-(pp - b) * 1.6) * (compact ? 3 : 4.5); break; }
         if (d === "x") { if (pp - b < 0.6) { amp = Math.max(0, 1.2 - (pp - b) * 2); mute = true; } break; }
       }
@@ -114,9 +119,9 @@
        (dirOf). From one step to the next it swings half a cycle when the direction changes
        (down, then up), and a whole cycle when it does not (down, then down): then it crosses
        the strings once more half way, lifted, the way the hand comes back up without strumming. */
-    const A = sp * 4.1, mo = motion(steps, pp), y = cy + A * mo.y;
+    const A = sp * 4.1, mo = motion(kind, pp), y = cy + A * mo.y;
     const x = neckLeft ? hx + w*0.2 : hx - w*0.2;
-    const i = mo.i, d = steps[i], touch = mo.touch;
+    const i = mo.i, d = kind(i), touch = mo.touch;
     g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,5]); g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(x, cy - A); g.lineTo(x, cy + A); g.stroke(); g.restore();
     const goingDown = mo.down;
@@ -129,17 +134,17 @@
 
     /* what was just heard, in words: the same step the count row lights (the pick's look
        above is set by the step it is nearest, so it fades as it swings into a miss) */
-    const hn = live ? mod8(pp) : i, hd = steps[hn];
-    const txt = COUNT[hn] + "  " + label(hd);
+    const hn = live ? Math.floor(pp) : i, hd = kind(hn);
+    const txt = COUNT[modL(hn, L)] + "  " + label(hd);
     g.font = (compact ? "700 11px" : "700 13px") + " 'Open Sans', sans-serif";
     const tw = g.measureText(txt).width + 16, bx = neckLeft ? w*0.17 : w*0.83 - tw;
     g.fillStyle = "rgba(255,255,255,.88)"; rr(g, bx, 6, tw, compact ? 19 : 22, 8); g.fill();
     g.fillStyle = hits(hd) ? C.ink : C.muted; g.textAlign = "left"; g.fillText(txt, bx + 8, compact ? 20 : 22);
 
     /* the count row */
-    const top = hS + 10, cur = live ? mod8(pp) : -1;
-    for (let n = 0; n < 8; n++) {
-      const cx = 8 + cw*n + cw/2, lit = n === cur, s = steps[n];
+    const top = hS + 10, cur = live ? modL(pp, L) : -1, x0 = 8 + ((w - 16) - cw * L) / 2;
+    for (let n = 0; n < L; n++) {
+      const cx = x0 + cw*n + cw/2, lit = n === cur, s = steps[n];
       g.fillStyle = lit ? C.red : C.soft; g.strokeStyle = lit ? C.red : C.line; g.lineWidth = 1;
       rr(g, cx - cw/2 + 2, top, cw - 4, cw - 4, 7); g.fill(); g.stroke();
       glyph(g, s, n, cx, top + (cw - 4)/2, cw*0.55, lit);
@@ -148,10 +153,11 @@
     }
   }
 
+  const fit = st => { const a = Array.isArray(st) && st.length ? st.slice(0, 8) : ["D","-","D","U","U","D","U","-"]; return a; };
   function create(canvas, o){
     o = o || {};
     const v = {
-      canvas, compact: !!o.compact, steps: (o.steps || ["D","-","D","U","U","D","U","-"]).slice(0, 8),
+      canvas, compact: !!o.compact, steps: fit(o.steps),
       marks: [], playing: false, oneShot: false, rest: null, raf: 0,
       /* where the pick is now, in eighth steps; null when nothing is playing */
       pos(){
@@ -164,14 +170,16 @@
         if (v.oneShot && p >= m.step + 0.5) { v.rest = m.step + 0.5; v.playing = false; v.oneShot = false; return null; }
         return Math.min(p, m.step + 1.5);   // after a stall the pick waits for the next booked step
       },
-      mark(time, step, spt){
+      mark(time, step, spt, what){
         if (!(spt > 0)) return;
-        v.marks.push({ time, step, spt }); if (v.marks.length > 48) v.marks.shift();
+        v.marks.push({ time, step, spt, what: (what === "D" || what === "U" || what === "x" || what === "-") ? what : undefined }); if (v.marks.length > 48) v.marks.shift();
       },
       start(){ v.playing = true; v.oneShot = false; v.rest = null; loop(); },
       stop(){ v.playing = false; v.oneShot = false; v.marks = []; v.rest = null; if (v.raf) cancelAnimationFrame(v.raf); v.raf = 0; draw(v); },
       once(time, step, spt){ v.marks = []; v.mark(time - spt * 0.5, step - 0.5, spt); v.playing = true; v.oneShot = true; v.rest = null; loop(); },
-      setSteps(steps){ v.steps = (steps || v.steps).slice(0, 8); draw(v); },
+      setSteps(steps){ v.steps = fit(steps || v.steps); draw(v); },
+      /* what step n plays: what the caller said when it booked it, else the pattern */
+      kindAt(n){ for (let k = v.marks.length - 1; k >= 0; k--) { const m = v.marks[k]; if (m.step === n && m.what !== undefined) return m.what; } return v.steps[modL(n, v.steps.length)]; },
       redraw(){ draw(v); },
       destroy(){ v.stop(); views.delete(v); }
     };
