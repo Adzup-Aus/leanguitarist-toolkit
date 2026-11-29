@@ -117,9 +117,10 @@ jobs:
             stale=""
             for f in $files; do
               # a failed fetch (a file not on the old deploy, a network blip) only means "not yet"
-              live=$( (curl -fsS --max-time 20 "${URL}${f}?ct=${GITHUB_SHA}" || echo "fetch failed") | sha256sum | cut -d' ' -f1)
-              mine=$(sha256sum "$f" | cut -d' ' -f1)
-              [ "$live" = "$mine" ] || stale="$stale $f"
+              curl -fsS --max-time 20 "${URL}${f}?ct=${GITHUB_SHA}" -o /tmp/live 2>/dev/null || echo "fetch failed" > /tmp/live
+              # Netlify adds its own snippet (PostHog) just before </body> in index.html, so that file only has to
+              # start with the repo's copy up to </body>; every other file must match byte for byte
+              python3 -c 'import sys; a=open(sys.argv[1],"rb").read(); b=open(sys.argv[2],"rb").read(); ok = b.startswith(a.split(b"</body>")[0]) if sys.argv[1].endswith(".html") else a == b; sys.exit(0 if ok else 1)' "$f" /tmp/live || stale="$stale $f"
             done
             if [ -z "$stale" ]; then echo "The live app serves this commit's files (after $((i*15-15)) s)"; exit 0; fi
             echo "Not deployed yet:$stale"; sleep 15
