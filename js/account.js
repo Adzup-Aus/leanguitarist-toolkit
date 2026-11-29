@@ -201,7 +201,12 @@ function onAuthChange(event,user){
   if(verifying) return; /* verifyCode() runs the session and shows the result */
   startSession(user).then(r=>{
     if(r.status==="notbuyer") showSignin("notbuyer",r);
-    else if(r.status==="ok" && gateOpen() && document.getElementById("loginGate").dataset.screen==="offline") showSignin("account");
+    else if(r.status==="ok" && gateOpen()){
+      const sc=document.getElementById("loginGate").dataset.screen;
+      if(sc==="offline") showSignin("account");
+      /* Signed in from another tab while this one waited on the sign-in form: open the app here too. */
+      else if(SIGNED_OUT_SCREENS.indexOf(sc)>=0) closeSignin();
+    }
   });
 }
 /* A signed-in device that starts offline after its access token expired: supabase-js
