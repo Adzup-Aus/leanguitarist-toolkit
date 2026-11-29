@@ -219,7 +219,8 @@ async function fresh(page) {
     if (t >= 4) throw new Error(`the host refused the page ${t} times (HTTP ${r ? r.status() : 'no answer'})`);
     refused.retried++; await sleep(3000 * t);
   }
-  await page.waitForSelector('#nav button', { timeout: 20000 });
+  // the bottom bar is in the page, though hidden behind the gate while signed out (the head's pre-paint gate)
+  await page.waitForSelector('#nav button', { state: 'attached', timeout: 20000 });
   await sleep(400);
   // signed in: wait until the buyer check has passed and the account button says so; signed out: the gate
   if (page.__signedIn) await page.waitForSelector('[aria-label="Your account"]', { timeout: 15000 });
@@ -403,10 +404,11 @@ const out = await makeWorker({ signedIn: false });
 try {
   await crawl([out], 'signed out: ', 2);
   await fresh(out);
-  const G = () => out.evaluate(() => { const g = document.getElementById('loginGate'); return { open: !!g && g.style.display === 'flex', screen: g && g.dataset.screen, tab: (document.querySelector('.tab.active') || {}).id || '', sounds: window.__ct.sounds, inert: [...document.body.children].filter(e => e !== g && e.id !== 'toast' && e.tagName !== 'SCRIPT' && !e.hasAttribute('inert')).map(e => e.id || e.tagName) }; });
+  const G = () => out.evaluate(() => { const g = document.getElementById('loginGate'); return { open: !!g && g.style.display === 'flex', screen: g && g.dataset.screen, tab: (document.querySelector('.tab.active') || {}).id || '', sounds: window.__ct.sounds, hidden: getComputedStyle(document.getElementById('nav')).visibility === 'hidden', inert: [...document.body.children].filter(e => e !== g && e.id !== 'toast' && e.tagName !== 'SCRIPT' && !e.hasAttribute('inert')).map(e => e.id || e.tagName) }; });
   let g = await G();
   row(g.open && g.screen === 'signin', 'signed out: the sign-in gate shows on start', `open ${g.open}, screen ${g.screen}`);
   row(g.open && !g.inert.length, 'signed out: everything behind the gate is inert', g.inert.length ? 'not inert: ' + g.inert.join(', ') : 'every part of the page behind it');
+  row(g.open && g.hidden, 'signed out: the app behind the gate is hidden', g.hidden ? 'the bottom bar is hidden' : 'the bottom bar shows behind the gate');
   const t0g = g.tab;
   await out.keyboard.press('Escape'); await sleep(200);
   await out.touchscreen.tap(8, 8); await sleep(200);
@@ -462,8 +464,12 @@ const secs = Math.round((Date.now() - t0) / 1000);
 const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' + [...heldHosts].join(', ') + ')' : ''}`;
 console.log(`\nClick test (${arg}, ${base}), ${SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
-console.log(failed ? `\n${failed} control(s) failed.` : '\nEvery control works.');
+// the failures again at the end, so they show even when a long log is cut
+if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); }
+else console.log('\nEvery control works.');
 if (process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
 }
-process.exit(failed ? 1 : 0);
+// exit only once the table has been written out: a plain process.exit drops the end of a long table on a pipe (CI)
+process.exitCode = failed ? 1 : 0;
+process.stdout.write('', () => process.exit(process.exitCode));
