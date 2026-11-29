@@ -361,6 +361,7 @@ function openTuneAlong(i){
     +smCardTop()
     +'<div class="pachords" id="paChords">'+seen.map(c=>'<button class="pach" onclick="showChordPop(\''+esc(c)+'\')">'+esc(c)+'</button>').join("")+'</div>'
     +'<div class="pabeats" id="paBeats">'+beats.join("")+'</div>'
+    +(typeof LGStrumVis!=="undefined"?'<canvas class="sv-canvas sv-compact" id="paSv" aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>':'')
     +'<div class="pastatus" id="paStatus">The old tune plays on top. Chords change where the song changes them.</div>'
     +'<button class="btn pago" id="paGo" onclick="paToggle()"></button>'
     +'<div class="patempo"><span>Slow</span><input type="range" min="50" max="140" step="1" value="'+pa.bpm+'" oninput="paSpeed(this.value)" aria-label="Speed"><span>Fast</span><b><span id="paBpm">'+pa.bpm+'</span> bpm</b></div>'
@@ -375,4 +376,5 @@ function openTuneAlong(i){
     +'</div>';
   smPlan=smTunePlan(tune,seen); smRenderMap(-1,0);
   paButtons(); pa.open=true; ov.classList.add("show");
+  pa.sv=(typeof LGStrumVis!=="undefined")?LGStrumVis.create(document.getElementById("paSv"),{steps:(tune.bpb===3?SM_WALTZ_STRUM:SM_TUNE_STRUM4).steps,compact:true}):null; /* the strum picture */
 }
