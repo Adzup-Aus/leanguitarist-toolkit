@@ -103,7 +103,7 @@ async function makeWorker({ sw = false } = {}) {
     if (m.type() === 'error' && u.startsWith(origin) && !/^Failed to load resource/.test(t)) errs.push('console error: ' + t.slice(0, 200));
     if (m.type() === 'warning' && /^\[LG ops\] error/.test(t) && !/sign-in: (verify|check) code/.test(t)) errs.push('app error log: ' + t.slice(0, 200));
   });
-  page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u)) errs.push(`HTTP ${r.status()} ${u.replace(origin, '')}`); });
+  page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u)) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
   page.on('dialog', d => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
   page.__errs = errs; page.__ctx = ctx;
   return page;
@@ -359,7 +359,7 @@ try {
 } catch (e) { row(false, 'Metronome checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
-row(ee.length === 0 || failed > 0, 'Error log over the whole run', ee.length ? ee.length + ' errors, listed on the rows above' : 'empty');
+row(ee.length === 0, 'Error log over the whole run', ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty');
 await browser.close();
 if (server) server.close();
 
