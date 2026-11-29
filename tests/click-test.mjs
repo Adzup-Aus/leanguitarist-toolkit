@@ -111,7 +111,7 @@ try {
   }
   const done = await page.locator("#rtDone").isVisible();
   const secs = (await logged()) - base;
-  row("Routine: Start, 4 steps with Next step", `steps ${steps.join(", ")}; done screen ${done}; ${secs} s logged`, done && steps.length === 4 && secs >= 120 && secs <= 130);
+  row("Routine: Start, 4 steps with Next step", `steps ${steps.join(", ")}; done screen ${done}; ${secs} s logged`, done && steps.join() === "Tune up,Chord changes,Strum,The song" && secs >= 120 && secs <= 130);
   await page.click("#rtClose"); await settle();
 } catch (e) { row("Routine: full run", "failed: " + e.message.split("\n")[0], false); }
 try {

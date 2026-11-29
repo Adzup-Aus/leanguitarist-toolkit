@@ -77,6 +77,14 @@ if(typeof module!=="undefined" && module.exports){ module.exports={RT_STEPS,RT_T
    counted minus logged, under a new entry id, so nothing counts twice. */
 const RT_KEY="lg_routine";
 let rt=null, rtH=null, rtStrumClock=null;
+/* This copy of the page. Only the tab that owns a running run (rt.owner) folds the
+   clock into it, logs its time and writes its heartbeat; another tab open on the
+   app only shows it, and takes it over when the owner goes away (its page closed,
+   or no heartbeat for 15 seconds) or when the player taps a control in it. */
+const RT_TAB=Math.random().toString(36).slice(2)+Date.now().toString(36), RT_STALE=15000;
+function rtOwner(){ return !!(rt && rt.owner===RT_TAB); }
+/* Before any control acts: read the latest run and take ownership of it. */
+function rtClaim(){ const r=rtLoad(); if(r) rt=r; if(rt) rt.owner=RT_TAB; }
 function rtLoad(){ try{ const r=JSON.parse(localStorage.getItem(RT_KEY)); return r&&Array.isArray(r.counted)&&r.counted.length===RT_STEPS.length?r:null; }catch(_){ return null; } }
 function rtSave(){ try{ if(rt) localStorage.setItem(RT_KEY,JSON.stringify(rt)); else localStorage.removeItem(RT_KEY); }catch(_){} }
 function rtRunning(){ return !!(rt && !rt.done && rt.stepAt); }
@@ -84,13 +92,22 @@ function rtActive(){ return !!(rt && !rt.done); }
 function rtBests(){ const s=typeof drScores==="function"?drScores():[], b={}; (typeof DR_PAIRS!=="undefined"?DR_PAIRS:[]).forEach(p=>b[p]=drBest(s,p)); return b; }
 function rtPlanDay(){ for(let d=1;d<=21;d++) if(!practiceDone[d]) return d; return 0; }
 /* The day's plan: what each step holds. */
-function rtPlan(day){
-  const pair=rtPair(day,rtBests()), song=rtSong(day,pair,typeof SONGS!=="undefined"?SONGS:[],typeof setlist!=="undefined"?setlist:[]);
-  const sid=rtPlanStrum(day)||(song&&song.strum)||"Basic";
+/* fixed: {pair, song (songKey), strum} saved on a run when it starts, so a drill
+   score made during the run cannot change its pair, strum or song halfway. */
+function rtPlan(day,fixed){
+  const songs=typeof SONGS!=="undefined"?SONGS:[];
+  const pair=(fixed&&fixed.pair)||rtPair(day,rtBests());
+  let song=fixed&&fixed.song&&typeof songKey==="function"?songs.find(x=>songKey(x)===fixed.song)||null:null;
+  if(!song) song=rtSong(day,pair,songs,typeof setlist!=="undefined"?setlist:[]);
+  const sid=(fixed&&fixed.strum)||rtPlanStrum(day)||(song&&song.strum)||"Basic";
   const pat=(typeof PATTERNS!=="undefined"&&PATTERNS.find(p=>p.id===sid))||(typeof PATTERNS!=="undefined"?PATTERNS[0]:null);
   const task=day?PRACTICE[day-1]:["Free play","Play anything you love from the library."];
   return {day, pair, song, pat, task, bpm:pat&&pat.id==="Ballad"?60:70, chord:String(pair).split("-")[0]};
 }
+/* The running run's plan: the one saved at its start. */
+function rtRunPlan(){ return rtPlan(rt.day,rt.plan||null); }
+/* Seconds practised in this run: the steps' counts plus time on steps gone back over. */
+function rtTotal(counted){ return (counted||rt.counted).reduce((a,b)=>a+b,0)+(rt.prior||0); }
 
 /* Folds the clock into the run, logs what is not logged yet, and saves. */
 function rtSettle(upTo){
@@ -111,46 +128,59 @@ function rtLog(){
 }
 
 function rtStart(){
-  rtStopStrum();
+  rtStopStrum(); const r=rtLoad(); if(r) rt=r;
   if(rtActive()){ rtShow(); return; }
-  const day=rtPlanDay();
-  rt={id:plUuid(), day, date:plToday(), step:0, stepAt:Date.now(), hb:Date.now(), counted:RT_STEPS.map(()=>0), logged:RT_STEPS.map(()=>0), done:false, at:new Date().toISOString()};
+  const day=rtPlanDay(), P=rtPlan(day);
+  rt={id:plUuid(), day, date:plToday(), step:0, stepAt:Date.now(), hb:Date.now(), owner:RT_TAB, counted:RT_STEPS.map(()=>0), logged:RT_STEPS.map(()=>0), prior:0, done:false, at:new Date().toISOString(),
+      plan:{pair:P.pair, song:P.song&&typeof songKey==="function"?songKey(P.song):null, strum:P.pat?P.pat.id:null}};
   rtSave(); if(typeof notePractised==="function") notePractised();
   ensureAudio(); rtLoop(); rtShow();
 }
-function rtPause(){ if(!rtRunning()) return; rtSettle(); rt.stepAt=null; rtSave(); rtStopStrum(); rtRender(); rtHomeRefresh(); }
-function rtResume(){ if(!rtActive()||rtRunning()) return; rt.stepAt=Date.now(); rt.hb=Date.now(); rtSave(); ensureAudio(); rtLoop(); rtRender(); rtHomeRefresh(); }
-/* Next step now: the time counted on this step so far stays counted. */
-function rtNext(){
-  if(!rtActive()) return; const was=rtRunning(); rtSettle(); if(rt.done){ rtEnd(); return; }
+function rtPause(){ rtClaim(); if(!rtRunning()) return; rtSettle(); rt.stepAt=null; rtSave(); rtStopStrum(); rtRender(); rtHomeRefresh(); }
+function rtResume(){ rtClaim(); if(!rtActive()||rtRunning()) return; rt.stepAt=Date.now(); rt.hb=Date.now(); rtSave(); ensureAudio(); rtLoop(); rtRender(); rtHomeRefresh(); }
+/* Next step now: the time counted on this step so far stays counted. from: the step
+   shown on the button; if that step has already run out (the clock moved on just
+   before the tap), the tap only redraws, so a step is never skipped. */
+function rtNext(from){
+  rtClaim(); if(!rtActive()) return; const was=rtRunning(); rtSettle(); if(rt.done){ rtEnd(); return; }
   rtStopStrum();
+  if(typeof from==="number" && rt.step!==from){ rtRender(); rtHomeRefresh(); return; }
   if(rt.step>=RT_STEPS.length-1){ rt.done=true; rt.stepAt=null; rtSave(); rtEnd(); return; }
   rt.step++; rt.stepAt=was?Date.now():null; rtSave(); rtRender(); rtHomeRefresh();
 }
 /* Back a step: the earlier step gets a fresh countdown. Its time already counted is
    logged first, so going back adds the new time as more practice and never counts
    any second twice. */
-function rtBack(){
-  if(!rtActive()||rt.step===0) return; const was=rtRunning(); rtSettle(); rtStopStrum();
+function rtBack(from){
+  rtClaim(); if(!rtActive()||rt.step===0) return; const was=rtRunning(); rtSettle(); rtStopStrum();
   if(rt.done) return;
-  rt.step--; rt.counted[rt.step]=0; rt.logged[rt.step]=0;
+  if(typeof from==="number" && rt.step!==from){ rtRender(); rtHomeRefresh(); return; }
+  rt.step--; rt.prior=(rt.prior||0)+rt.counted[rt.step]; rt.counted[rt.step]=0; rt.logged[rt.step]=0;
   rt.stepAt=was?Date.now():null; rtSave(); rtRender(); rtHomeRefresh();
 }
 /* Ends the run now (the Finish button, or the last step running out). */
-function rtFinish(){ if(!rt) return; rtSettle(); rt.done=true; rt.stepAt=null; rtSave(); rtEnd(); }
+function rtFinish(){ rtClaim(); if(!rt) return; rtSettle(); rt.done=true; rt.stepAt=null; rtSave(); rtEnd(); }
 function rtEnd(){
   rtStopStrum(); if(rtH){ clearInterval(rtH); rtH=null; }
   try{ ensureAudio(); if(typeof beep==="function") beep(); }catch(_){}
   rtRender(); rtHomeRefresh();
 }
 /* Closes a finished run (or throws away a run with nothing counted). */
-function rtClose(){ if(rt && !rt.done) rtSettle(); rtStopStrum(); rt=null; rtSave(); rtRender(); rtHomeRefresh(); switchTab("home"); }
+function rtClose(){ rtClaim(); if(rt && !rt.done) rtSettle(); rtStopStrum(); rt=null; rtSave(); rtRender(); rtHomeRefresh(); switchTab("home"); }
 
 function rtLoop(){
   if(rtH) clearInterval(rtH);
-  let shown=-1;
+  let shown=-1, shownStep=rt?rt.step:-1;
   rtH=setInterval(()=>{
     if(!rtRunning()){ clearInterval(rtH); rtH=null; return; }
+    if(!rtOwner()){
+      /* another tab owns the run: show it, and take it over if that tab has gone */
+      if(!rt.owner || Date.now()-(rt.hb||0)>RT_STALE){ rtClaim(); rt.hb=Date.now(); rtSave(); }
+      else { const o=rtState(rt,Date.now());
+        if(o.step!==shownStep){ shownStep=o.step; rtRender(); rtHomeRefresh(); }
+        if(o.left!==shown){ shown=o.left; const c=document.getElementById("rtClock"); if(c) c.textContent=rtFmt(o.left); rtHomeTick(o); }
+        return; }
+    }
     const s=rtState(rt,Date.now());
     if(s.done){ rtFinish(); return; }
     if(s.step!==rt.step){ /* a step ran out: chime, log it and carry on with the next */
@@ -169,7 +199,7 @@ function rtFmt(s){ return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
 function rtToggleStrum(){
   if(rtStrumClock&&rtStrumClock.running){ rtStopStrum(); rtRender(); return; }
   if(typeof LGClock==="undefined") return;
-  const P=rtPlan(rt.day); if(!P.pat) return;
+  const P=rtRunPlan(); if(!P.pat) return;
   if(typeof seqStop==="function") seqStop();
   rtStrumClock=LGClock.create({bpm:P.bpm, beatsPerBar:4, subdivision:2, onSchedule(t){
     if(t.sub===0) LGClock.click(t.time,t.beat===0?"accent":"beat",rtStrumClock.output);
@@ -193,7 +223,7 @@ function rtStepBody(i,P){
     <button class="btn ghost" id="rtStrum" onclick="rtToggleStrum()">${rtStrumClock&&rtStrumClock.running?"Stop the strum":"Hear it with the click"}</button>`;
   return `<p><b>${esc(P.task[0])}.</b> ${esc(P.task[1])}</p>
     ${P.song?`<div class="f6-song"><b>${esc(P.song.title)}</b><span>${esc(P.song.artist)} &middot; ${esc(P.song.progression)} &middot; ${esc(P.song.strum)} strum</span></div>
-    <div class="f6-row">${typeof openPlayAlong==="function"?`<button class="btn" id="rtPlay" onclick="openPlayAlong('${encodeURIComponent(songKey(P.song))}')">Play along</button>`:""}<button class="btn ghost" id="rtSongs" onclick="switchTab('songs')">Pick another song</button></div>`:""}`;
+    <div class="f6-row">${typeof openPlayAlong==="function"?`<button class="btn" id="rtPlay" data-k="${encodeURIComponent(songKey(P.song))}" onclick="openPlayAlong(this.dataset.k)">Play along</button>`:""}<button class="btn ghost" id="rtSongs" onclick="switchTab('songs')">Pick another song</button></div>`:""}`;
 }
 function rtRender(){
   const box=document.getElementById("routineBox"); if(!box) return;
@@ -205,9 +235,9 @@ function rtRender(){
       <p class="f6-note">Each step counts down and moves on by itself. Pause any time; your minutes count toward your streak.</p></div>`;
     return;
   }
-  const s=rt.done?null:rtState(rt,Date.now()), P=rtPlan(rt.day), total=(s?s.counted:rt.counted).reduce((a,b)=>a+b,0);
+  const s=rt.done?null:rtState(rt,Date.now()), P=rtRunPlan(), total=rtTotal(s?s.counted:rt.counted);
   if(rt.done){
-    const min=Math.round(rt.counted.reduce((a,b)=>a+b,0)/60), tick=rt.day&&!practiceDone[rt.day];
+    const min=Math.round(total/60), tick=rt.day&&!practiceDone[rt.day];
     box.innerHTML=`<div class="card f6-result" id="rtDone"><div class="k">Routine done${rt.day?` &middot; day ${rt.day}`:""}</div><div class="f6-big">${min}</div><p>minute${min===1?"":"s"} practised, added to your streak and this week's minutes.</p>
       ${tick?`<button class="btn" id="rtTick" onclick="rtTickDay()">&#10003; Tick day ${rt.day} done</button>`:rt.day?`<p class="f6-good">Day ${rt.day} is ticked done.</p>`:""}
       <div class="f6-row"><button class="btn ghost" id="rtDrillRes" onclick="drillOpen('${P.pair}',false)">See your drill scores</button><button class="btn ghost" id="rtClose" onclick="rtClose()">Back to Home</button></div></div>`;
@@ -219,8 +249,8 @@ function rtRender(){
     <div class="card f6-now">
       <div class="f6-big" id="rtClock" aria-live="off">${rtFmt(s.left)}</div>
       <div class="f6-row"><button class="btn" id="rtPause" onclick="${running?"rtPause()":"rtResume()"}">${running?"Pause":"Resume"}</button>
-        <button class="btn ghost" id="rtNext" onclick="rtNext()">${i===RT_STEPS.length-1?"Finish":"Next step"}</button></div>
-      ${i>0?`<button class="btn ghost f6-wide" id="rtBack" onclick="rtBack()">Back a step</button>`:""}
+        <button class="btn ghost" id="rtNext" onclick="rtNext(${i})">${i===RT_STEPS.length-1?"Finish":"Next step"}</button></div>
+      ${i>0?`<button class="btn ghost f6-wide" id="rtBack" onclick="rtBack(${i})">Back a step</button>`:""}
     </div>
     <div class="card f6-body">${rtStepBody(i,P)}</div>
     <p class="f6-note">${Math.floor(total/60)} of 10 minutes done. ${running?"You can use other screens; the routine keeps counting.":"Paused."} <button class="f6-link" id="rtEnd" onclick="rtFinish()">End the routine now</button></p>`;
@@ -245,11 +275,12 @@ function rtHomeTick(s){ const el=document.getElementById("rtHomeLeft"); if(el) e
 function rtHomeRefresh(){ if(typeof renderHome==="function") renderHome(); }
 
 /* ============ START, CLOSE, COME BACK ============ */
-function rtFlush(){ if(rtRunning()){ rtSettle(); rt.hb=Date.now(); rtSave(); } else rtLog(); }
-window.addEventListener("pagehide",rtFlush);
+function rtFlush(){ if(!rtOwner()) return; if(rtRunning()){ rtSettle(); rt.hb=Date.now(); rtSave(); } else rtLog(); }
+/* The page is going away: log, then let go of the run so another open tab takes it over. */
+window.addEventListener("pagehide",()=>{ rtFlush(); if(rtOwner()){ rt.owner=null; rtSave(); } });
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){ rtFlush(); return; }
-  if(rtRunning()){ const s=rtState(rt,Date.now()); if(s.done) rtFinish(); else { rtSettle(); rtLoop(); rtRender(); rtHomeRefresh(); } }
+  if(rtRunning()){ if(!rtOwner()){ rtLoop(); rtRender(); return; } const s=rtState(rt,Date.now()); if(s.done) rtFinish(); else { rtSettle(); rtLoop(); rtRender(); rtHomeRefresh(); } }
 });
 /* Another tab changed the run: follow it. */
 window.addEventListener("storage",e=>{
@@ -262,7 +293,9 @@ window.addEventListener("storage",e=>{
    A run from an earlier day is closed (its time is already logged). */
 (function(){
   rt=rtLoad();
-  if(rtRunning()){ rtSettle(Math.max(rt.stepAt,Math.min(Date.now(),rt.hb||rt.stepAt))); if(rt && !rt.done){ rt.stepAt=null; rtSave(); } }
+  /* still counting in another open tab (it owns the run and wrote a heartbeat lately): just show it */
+  if(rtRunning() && rt.owner && rt.owner!==RT_TAB && Date.now()-(rt.hb||0)<=RT_STALE && rt.date===plToday()){ rtLoop(); rtRender(); return; }
+  if(rtRunning()){ rt.owner=RT_TAB; rtSettle(Math.max(rt.stepAt,Math.min(Date.now(),rt.hb||rt.stepAt))); if(rt && !rt.done){ rt.stepAt=null; rtSave(); } }
   if(rt && rt.date!==plToday()){ rt=null; rtSave(); }
   rtRender();
 })();
