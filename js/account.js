@@ -180,6 +180,11 @@ function initSupabase(){
     }});
   }catch(e){ console.error("[auth] createClient failed",e); opsErr("sign-in: create client",e); sb=null; renderAcctBtn(); return; }
   renderAcctBtn();
+  /* No stored session: show the gate now rather than waiting for INITIAL_SESSION, so
+     the app is never usable signed out while sign-in starts up. A stored session waits
+     for its check (the offline path); a session arriving in the URL closes the gate once
+     its buyer check passes (onAuthChange). */
+  if(!hasStoredSession()) requireSignin();
   /* supabase-js asks that no other Supabase call is awaited inside this callback,
      so the work runs on the next tick. */
   sb.auth.onAuthStateChange((event,session)=>{
