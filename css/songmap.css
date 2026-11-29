@@ -1,0 +1,12 @@
+/* F7b song map (js/songmap.js): the parts row, the part name and the cue line on the play-along card. */
+.smmap{display:flex;gap:4px;margin:14px 0 2px}
+.smpart{flex:1 1 0;min-width:0;position:relative;overflow:hidden;border:2px solid var(--line);border-radius:10px;background:var(--soft);padding:6px 2px 6px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);line-height:1.2}
+.smpart span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smpart small{display:block;font-weight:400;font-size:10px}
+.smpart i{position:absolute;left:0;bottom:0;height:4px;background:var(--red)}
+.smpart.now{border-color:var(--red);background:var(--paper);color:var(--ink)}
+.smpart.done{color:var(--ink);opacity:.55}
+.smnow{text-align:center;font-family:var(--serif);font-size:22px;min-height:27px;margin-top:8px}
+.smcue{text-align:center;color:var(--red);font-weight:700;font-size:12.5px;min-height:18px}
+.sbtunebtn{margin-top:10px}
+.sbcard .tunetag{font-size:11px;font-weight:700;color:var(--red);margin-left:8px;white-space:nowrap}
