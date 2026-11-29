@@ -246,6 +246,7 @@ function smPrepare(){
   if(pa.tune){ smPlan.groove=pa.tune.bpb===3?SM_WALTZ:PA_GROOVES.Folk; smPlan.pat=pa.tune.bpb===3?SM_WALTZ_STRUM:SM_TUNE_STRUM4; }
   else { smPlan.groove=pa.groove; smPlan.pat=pa.pat; }
   pa.runCount=pa.countIn? smPlan.bpb*2 : 0;
+  if(pa.sv&&pa.sv.setSteps) pa.sv.setSteps(smPlan.pat.steps); /* the strum picture follows this plan's pattern */
   smEvents={};
   smPlan.melody.forEach(e=>{ const k=Math.floor(e.beat*2+1e-6); (smEvents[k]=smEvents[k]||[]).push({off:(e.beat*2-k)/2,dur:e.dur,midi:e.midi}); });
   paBus.melody=ctx.createGain(); paBus.melody.gain.value=pa.parts.tune===false?0:0.55; paBus.melody.connect(paRun);
@@ -264,6 +265,7 @@ function smTick(t,step){
   const ev=smEvents[s]; if(ev) ev.forEach(e=>smLead(t+e.off*2*sd,e.midi,e.dur*2*sd));
   if(i%2===0) paUi(t,{sm:1,bi:bi,beat:beat,ci:bar.ci[beat]});
   if(bar.ring){
+    if(pa.sv) pa.sv.mark(t,s,sd,i===0?"D":"-"); /* the strum picture: one strum, then still */
     if(i===0){ smCrash(t,1); paKick(t,1); paBass(t,chord,sd*spb*0.98,false,1); smStrum(t,chord,"D",1); }
     return;
   }
@@ -282,6 +284,7 @@ function smTick(t,step){
   }
   const b=g.bass[i]; if(b==="R"||b==="F") paBass(t,chord,sd*Math.min(g.blen,spb-i)*0.95,b==="F",(i===0?1:0.85)*(bar.kind==="intro"?0.8:1));
   const d=P.pat.steps[i]; if(d==="D"||d==="U") smStrum(t,chord,d,bar.kind==="intro"?0.8:1);
+  if(pa.sv) pa.sv.mark(t,s,sd); /* the strum picture (strum visual feature), when it is loaded */
 }
 
 /* ---------- drawing ---------- */
