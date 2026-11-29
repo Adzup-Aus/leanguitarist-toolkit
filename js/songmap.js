@@ -258,7 +258,7 @@ function smTick(t,step){
   const P=smPlan, spb=P.bpb*2, COUNT=pa.runCount, sd=60/pa.bpm/2;
   if(step<COUNT){ if(step%2===0){ paCount(t,step===0); paUi(t,{sm:1,count:P.bpb-step/2}); } return; }
   const s=step-COUNT, bi=Math.floor(s/spb), i=s%spb;
-  if(bi>=P.bars.length){ if(bi===P.bars.length&&i===0) paUi(t,{sm:1,end:1}); return; }
+  if(bi>=P.bars.length){ if(!P.ended){ P.ended=true; paUi(t,{sm:1,end:1}); } return; } /* the first tick past the end, even after a stall skipped some */
   const bar=P.bars[bi], beat=Math.floor(i/2), chord=bar.beats[beat], g=P.groove;
   const vol={intro:0.6,verse:0.85,chorus:1.1,outro:0.85}[bar.kind]||0.85;
   /* melody, if this step has notes */
@@ -283,7 +283,9 @@ function smTick(t,step){
     if(bar.kind==="chorus"&&!g.z) paShaker(t,i%2?0.55:0.8);
   }
   const b=g.bass[i]; if(b==="R"||b==="F") paBass(t,chord,sd*Math.min(g.blen,spb-i)*0.95,b==="F",(i===0?1:0.85)*(bar.kind==="intro"?0.8:1));
-  const d=P.pat.steps[i]; if(d==="D"||d==="U") smStrum(t,chord,d,bar.kind==="intro"?0.8:1);
+  let d=P.pat.steps[i];
+  if(d!=="D"&&d!=="U"&&i%2===0&&beat>0&&chord!==bar.beats[beat-1]) d="D"; /* a chord change is always strummed when it lands */
+  if(d==="D"||d==="U") smStrum(t,chord,d,bar.kind==="intro"?0.8:1);
   if(pa.sv) pa.sv.mark(t,s,sd); /* the strum picture (strum visual feature), when it is loaded */
 }
 
@@ -334,9 +336,10 @@ function smOpenLibrary(s){
 }
 function smMapToggle(btn){
   pa.map=!pa.map; btn.classList.toggle("on",pa.map);
-  if(pa.playing) paStop();
+  const was=pa.playing; if(was) paStop();
   smPlan=pa.map? smLibraryPlan(pa.chords) : null; smRenderMap(-1,0);
   const st=document.getElementById("paStatus"); if(st) st.textContent=pa.map?"The whole song, with an intro, verses, choruses and an ending.":"The chords loop with no end. Press Stop when you are done.";
+  if(was) paPlay(); /* playing goes on, from the top, in the new mode */
 }
 function smTuneToggle(btn){
   pa.parts.tune=pa.parts.tune===false; btn.classList.toggle("on",pa.parts.tune!==false);
