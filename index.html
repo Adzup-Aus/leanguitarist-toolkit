@@ -25,7 +25,7 @@
      js/account.js takes over (it removes lg-pregate when the gate closes). Without the
      library the app stays open, as before. -->
 <style>html.lg-pregate #loginGate{display:flex}html.lg-pregate body>*:not(#loginGate):not(#toast){visibility:hidden}</style>
-<script>(function(){try{if(!window.supabase||!window.supabase.createClient)return;var v=JSON.parse(localStorage.getItem("sb-xoyatbnihfnbovnstewu-auth-token")||"null");if(v&&(v.refresh_token||(v.currentSession&&v.currentSession.refresh_token)))return;document.documentElement.classList.add("lg-pregate");setTimeout(function(){if(typeof mustSignIn!=="function")document.documentElement.classList.remove("lg-pregate")},15000)}catch(e){}})();</script>
+<script>(function(){if(!window.supabase||!window.supabase.createClient)return;var has=false;try{var v=JSON.parse(localStorage.getItem("sb-xoyatbnihfnbovnstewu-auth-token")||"null");has=!!(v&&(v.refresh_token||(v.currentSession&&v.currentSession.refresh_token)))}catch(e){has=false}if(has)return;document.documentElement.classList.add("lg-pregate");setTimeout(function(){if(typeof mustSignIn==="function")return;var b=document.getElementById("siBody");if(b)b.innerHTML='<h2 class="gateh">Sign-in didn\'t load</h2><p class="gatep">Please check your connection and try again.</p><button type="button" class="btn sibtn" onclick="location.reload()">Try again</button>'},15000)})();</script>
 </head>
 <body>
 <header><div class="wrap">
