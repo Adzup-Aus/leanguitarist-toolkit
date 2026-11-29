@@ -34,9 +34,10 @@ Plan and mock-up: https://claude.ai/artifact/Gn838Rek1PCA7W6Qg86zsM (version 2.1
 - **Free version, every Core Chord Formula buyer who signs in:** the chord chart (G, C, D, Em
   with finger shapes) and the song library (104 songs arranged for the four chords, with chord
   order and strum). Everything else shows locked, with the upgrade.
-- **The upgrade, for now, is the Song-a-Week Club** (Cliff, 26 November 2026), the paid monthly
-  community membership: $1 for 7 days, then $12 a month until the player cancels, cancel any
-  time with one email (Baserow Offers row 450). It unlocks every app feature. Later the app gets
+- **The upgrade is the Lean Guitarist Club** (Cliff, 30 November 2026, replacing the Song-a-Week
+  Club of 26 November): $1 for 7 days, then $19 a month until the player cancels, cancel any time
+  (Baserow Offers row 450). Every lock in the app shows the same club card. It unlocks every app
+  feature and the lesson library (section 1, "The Lean Guitarist Club library"). Later the app gets
   its own subscription as an add-on. Cliff: "it shouldn't affect n8n right now".
 - **Founding members get every feature free** (Cliff, 29 November 2026), as the founding-member
   email promised: "the app stays free for you for as long as we run it". They are never shown
@@ -46,6 +47,32 @@ Plan and mock-up: https://claude.ai/artifact/Gn838Rek1PCA7W6Qg86zsM (version 2.1
   every new buyer. Until the free tier goes live, every buyer keeps every feature.
 - The legal check runs on the upgrade screen, the delivery email line and the Start Here line
   before any of them goes live (a paid tier ends the "no legal checks while free" rule).
+
+### The Lean Guitarist Club library (Cliff, 29 and 30 November 2026)
+
+Plan and mock-up, approved by Cliff on 30 November 2026 ("Yes, all three picks"):
+https://claude.ai/artifact/WLmUPnbE5pZCb7MhrxWCTa (version 1.1).
+
+- **What it is:** Joakim Groesvik's video course as a library inside the app, with the weekly
+  live class replays and new training made from the library on their own shelves. Each lesson
+  has its video (Bunny Stream), a done tick, "Practise this" into the app tool it maps to, and
+  its printables. Progress saves to the player's account.
+- **Club only.** The library, replays and new training open only while the player's club
+  membership is active. Founding members and Core Chord Formula buyers keep the app tools they
+  have and see the library locked with the club card, "Join the Lean Guitarist Club, $1 for 7
+  days, then $19 a month" (Cliff, 29 November 2026: "they still have to pay the $19 a month").
+- **Cliff's decisions, 30 November 2026:** (1) the app is the library, and the members' portal
+  (m.leanguitarist.com) links to it rather than holding a second copy of the videos; (2) lesson 1,
+  "Tuning your guitar", is open to every signed-in buyer as a free taster; (3) one club card, the
+  Lean Guitarist Club, on every lock in the app (it replaces the Song-a-Week Club upgrade in FT).
+- **More lessons mapped to tools over time,** so the library "can become more and more
+  interactive" (Cliff): a mapping is one field on the lesson card, never a code change.
+- **Held from the library:** the six title pairs that look like duplicates (51 and 52, 53 and 54,
+  55 and 56, 57 and 58, 59 and 61, 60 and 62) until the intake session compares the videos, and
+  lessons 35 and 78 (commercial songs) until the legal check passes them. The 7 Zoom assessments
+  stay in the Coaching Room, never in the club.
+- **Running cost** (US$ a month, confirm at checkout): about 1.20 at 25 members, 3.90 at 100 and
+  18.30 at 500, almost all Bunny Stream delivery; Supabase, Netlify and n8n add nothing.
 
 ## 2. What is there now (main, commit dd24661)
 
@@ -76,11 +103,13 @@ and writes only their own rows:
 | Table | Holds | Written by |
 |---|---|---|
 | `progress` (exists) | Tracker, checklist, setlist, own songs, as JSON per user | The app |
-| `access` | One row per buyer email, with what they own, and (free tier) their plan: free, club or founding | n8n, from Baserow Buyers (table 857) every 30 minutes |
+| `access` | One row per buyer email, with what they own, and (free tier) their plan: free, club or founding. A row is the app key. Club: `club_until timestamptz null` (the club is open while it is later than now) and `club_status text null` ('trial', 'active', 'cancelled', 'past_due'; account screen wording only). Every club member has a row, club-only buyers included. Agreed with the club sale session 29 Nov 2026; the two columns are added on Cliff's yes in that session; until then the app reads a missing column or a null as "not in the club" | n8n `WvxWqs9KksQIG7fd`, from Baserow Buyers (table 857) and the GHL club subscription, every 30 minutes and on the club join workflow's "run now" webhook |
 | `practice_log` | One row per exercise: date, kind, minutes, routine day | The app |
 | `measurements` | One row per measured exercise: kind (strum, drill, tuning, chord check, take), the numbers (timing %, changes a minute, gaps, muted strings), tempo | The app |
 | `reminders` | Time, days, time zone, skip-if-practised, on or off | The app; read by n8n |
 | `coach_notes` | The note written after an exercise | n8n |
+| `lessons` | One row per library item: shelf (course, replay, training), level, order, skill, title, exercise label, seconds, summary, practice tool and its setting, printables, published, free taster. The Bunny video id is in a column players cannot read | n8n, from the lesson cards in Baserow |
+| `lesson_progress` | One row per player and lesson: last position, seconds watched, done date | The app |
 
 No sound is stored in Supabase. Takes the player keeps stay on their device.
 
@@ -104,7 +133,10 @@ starts every feature whose prerequisite features are already live. A session bui
 | F10 | Record and listen back, takes kept on the device | Record, play back, keep, delete; nothing uploaded |
 | F11 | Teacher review: "Send this take to a teacher" opens the GHL checkout; after payment and a yes, n8n sends the take to the teacher | Test purchase in GHL test mode; the take reaches the teacher; the purchase is logged for delivery. Waits on the price |
 | F12 | String-by-string chord check, and the drill counting changes by ear (beta) | Finds a muted string on a real guitar |
-| FT | Free and paid plans (section 1, "Free and paid plans"): the player's plan read on sign-in; the Chords and Songs tabs open for every buyer; every other tab, reminders and sync locked for free players, with the upgrade screen opening the Song-a-Week Club checkout in GHL; founding and club players see everything and are never shown the upgrade; the account screen shows the plan and how to cancel. The song list made one source: the duplicate "Take Me Home, Country Roads" removed from `js/data.js` (104 songs, the same list and chords as the Bonus Vault catalogue), and the catalogue printed from it | On the preview, three test buyers: a free one sees Chords and Songs open and every other tab locked, and the upgrade opens the club checkout; a club member and a founding member see every tab and no upgrade; the Songs tab shows 104 songs; the legal check has passed the upgrade screen |
+| FT | Free and paid plans (section 1, "Free and paid plans"): the player's plan read on sign-in; the Chords and Songs tabs open for every buyer; every other tab, reminders and sync locked for free players, with the upgrade screen showing the Lean Guitarist Club card (FC's card, one card on every lock); founding and club players see everything and are never shown the upgrade; the account screen shows the plan and how to cancel. The song list made one source: the duplicate "Take Me Home, Country Roads" removed from `js/data.js` (104 songs, the same list and chords as the Bonus Vault catalogue), and the catalogue printed from it | On the preview, three test buyers: a free one sees Chords and Songs open and every other tab locked, and the upgrade opens the club checkout; a club member and a founding member see every tab and no upgrade; the Songs tab shows 104 songs; the legal check has passed the upgrade screen |
+| FC | Club lock (section 5b): read `access.club_until` and `club_status` on sign-in and when the app comes back into view (`LGClub.isMember()`, `LGClub.until()`); the club card and its sheet, opening https://offers.leanguitarist.com/club/ until the club sale session gives the checkout link; after the player returns from checkout, "Your club access is on its way", checking again every 20 seconds for about 3 minutes, then "it can take up to 30 minutes"; the account screen shows the club and its end date. A missing column or a null is "not in the club". Adds its screens to the click test | On the preview, three test buyers: a club member sees the club open; a founding member and a Core Chord Formula buyer see the club card; a member whose `club_until` has passed is locked again on the next return to the app; the card opens the club page; signed out still works; the legal check has passed the card and the account wording |
+| FL | Library, player and progress (section 5b): a Lessons button in the bottom bar (6 buttons); the library by level (8 levels of 10, course order) and by skill, with filters; the lesson screen with the Bunny Stream player; done at 90% watched or by hand; the Today's lesson card on Home; the shelves for class replays and new training; tables `lessons` and `lesson_progress`; the database function that returns a signed player address only to a club member (or for the free taster); the n8n copy of the lesson cards from Baserow; lesson 1 open to every signed-in buyer | A member plays a lesson to 90% and it ticks; the tick shows on a second device; a non-member's request for a video address is refused, except lesson 1; a copied player address stops working after 6 hours; duplicates and lessons 35 and 78 are not shown; the click test reaches the library signed out |
+| FP | Practice links and printables (section 5b): "Practise this" on each mapped lesson, opening its tool already set (tempo, chord, song); printables per lesson from private storage with signed links | Every mapped lesson opens its tool in the right state; a member opens a printable, a non-member cannot; a lesson with no mapping shows no button |
 | Later | Camera, as its own opt-in | After a privacy and legal check |
 
 ### Waves
@@ -116,6 +148,9 @@ process of launch"). A feature starts once every feature named after it is live.
 - **Wave 2:** F6 (after F3 and F5), F10 (after F4), F8 (after F4 and F5), F12 (after F4), and
   the free-tier build (after Cliff's yes to the plan and the sign-in gate going live).
 - **Wave 3:** F9 (after F6 and F8), F11 (after F10, the paid tier and a legal check).
+- **Club library:** FC (after the two club columns are on `access`, on Cliff's yes in the club
+  sale session), FL (after FC, and the first lesson cards in Baserow and videos on Bunny Stream
+  from the intake session), FP (after FL, and the printables from the intake session).
 
 **Launch** is the sign-in gate, F3, F4, F5, F6, F7, F10 and the free tier. F8, F9, F11 and F12
 follow as improvements after launch.
@@ -178,6 +213,38 @@ total adds the seconds first and rounds once: two 30-second runs on two days sho
 day's bar and 1 minute for the week. The timer counts from the clock, so a locked phone keeps
 counting.
 
+## 5b. Club library rules (FC, FL, FP)
+
+- **The lock.** `LGClub.isMember()` is true while the signed-in player's own `access` row has
+  `club_until` later than now. It is read on sign-in and each time the app comes back into view,
+  never cached past `club_until`. Lesson 1 is open to every signed-in buyer (`lessons.free`).
+  Signed out: titles and the "Sign in or join" card only.
+- **Who sees what.** Club member (trial or paying): everything. Cancelled: open until
+  `club_until`. Founding member, Core Chord Formula buyer without the club: app tools as FT sets,
+  library locked with the club card. Club-only buyer: every app tool and the library. Signed out:
+  as today, library titles only.
+- **The card** always shows the ongoing price beside the button: "$1 for 7 days, then $19 a
+  month. Cancel any time. Included while your membership is active. Charged in US dollars." Never
+  "US$" on the card.
+- **The video.** Bunny Stream with token authentication on. The app calls a security-definer
+  database function with the lesson id; it checks the club (or `lessons.free`) and returns the
+  embed address signed for 6 hours (SHA-256 of the token key, video id and expiry, the key kept in
+  `private.app_secrets`, entered by Cliff). No n8n call per play.
+- **Done.** At 90% watched from the Bunny player's events, or by hand; un-tick allowed.
+  `lesson_progress` keeps the last position so a lesson resumes. Minutes watched are logged with
+  `plAdd("lesson", seconds)` so they count towards the streak.
+- **Today's lesson.** The first published course lesson, in order, that is not done.
+- **Practise this (FP).** From `lessons.practice_tool` and its setting. Today's mapping
+  (24 Nov 2026 titles): getting started 1, 2, 3, 4, 11 to the tuner, tap mode, metronome and
+  practice timer; picking 5 to 9, 79, 80 to the metronome; chord shapes 10, 14, 36, 44, 48, 59, 61
+  to the chord library set to that chord; chord changes 15, 37, 45, 46, 49, 50, 60, 62 to 66 to
+  the change drill (F6), and until F6 is live to the chord library; rhythm 12, 23, 30, 53 to 58,
+  67 to strum patterns (the strum coach F8 once live); reading 13, 16, 21, 22, 28, 29, 43 to their
+  printable sheet; scales 24 to 27, 68 to 73 and arpeggios 17 to 20, 38 to 42, 47, 51, 52, 74 to 77
+  to play-along at a slow speed; songs 31 to 35 and 78 to Songs and play-along (78 opens
+  "Knockin' on Heaven's Door").
+- **Printables.** A private Supabase storage folder, opened with a signed link for members only.
+
 ## 6. Build tracker
 
 Each session updates its own row when it ends.
@@ -198,7 +265,10 @@ Each session updates its own row when it ends.
 | F11 | Not started | | | | |
 | F12 | Not started | | | | |
 | CT | Done, merged 29 Nov 2026 and live (merge commit 1218c08, cache v15) on Cliff's yes (29 Nov 2026: "Merge now (B)") after 2 of 3 outside check rounds; round 3 runs on the merged code after midnight because the US$5 daily cap was reached. Follow-up [#21](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/21) (merge commit 07191a8): the after-deploy wait compares index.html up to </body>, since Netlify adds its PostHog snippet there. A failed "Click test (local copy)" now blocks a merge on `main` (Cliff, 29 Nov 2026: branch protection, required check, admins not enforced so tracker pushes still work) | Click test session, 29 Nov 2026 | [#20](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/20) | Run by hand from the Mac (the automatic runs start once this is on `main`, and are recorded here after the merge). Its first full run, every row clicked (757 rows, 19 screens), found a live bug: Play and Star broke on the 11 songs with an apostrophe; fixed in the same pull request (see F7). On the branch with the fix: local copy 757 rows all pass (342 s); Netlify preview of #20 757 rows all pass, error log empty (352 s). app.leanguitarist.com before the merge: 757 rows, fails on exactly the 22 apostrophe rows, everything else passes. Fails when a control is broken: a dead Star button, a Metronome button that throws, a dead play-along Speed slider each failed on exactly their rows. Automatic runs: first preview run on #21 passed and posted "Every control works on the preview" ([run 46216364362](https://github.com/Adzup-Aus/leanguitarist-toolkit/actions/runs/46216364362)); first after-deploy run on app.leanguitarist.com after #21: 184 rows, 19 screens, every control works ([run 46216994750](https://github.com/Adzup-Aus/leanguitarist-toolkit/actions/runs/46216994750)); the after-deploy run for #20 itself failed only on the index.html wait, fixed by #21. Checked by hand on the live app: "Knockin' on Heaven's Door" plays and stars, no errors. Pending: the first 6am run (30 Nov 2026) and round 3 of the outside check | The automatic click test the live test gate asks for (adzup-framework `Framework/App_Build/Live_Test_Gate.md`, 27 Nov 2026). `tests/click/click-test.mjs`, run by the GitHub workflow "App click test" (`.github/workflows/click-test.yml`): a local copy on every pull request; the Netlify preview once Netlify reports it ready ("Click test (Netlify preview)" on the pull request; starts working once this is on `main`); app.leanguitarist.com straight after every deploy of `main` (it first waits until the live app serves the merged files, up to 15 minutes); every morning at 6am Brisbane, read by the Adzup desk. Signed out at phone size, it walks every screen reachable from the bottom bar, the Tools list and the sheets, uses each control on a freshly loaded app, and fails on a script error, an error in the app's own error log, a broken file, or a control that does nothing. On the local copy (every pull request) every row of every list is clicked (757 rows: 105 songs, 21 days); on the Netlify preview and the live app each long list is tried at its first, middle and last row (about 190 rows), because the test loads the address once per control and Netlify refuses a browser that loads it hundreds of times in a few minutes (seen on 29 Nov 2026 as HTTP 403 after several full runs); a refused load is retried up to 3 times and counted. A run also fails if fewer than 19 screens are reached. Read only: every write to any address is held back inside the browser (the sign-in email and code check get a made-up answer), service workers are blocked during the clicks, outside links are checked, not opened. Not covered: the signed-in screens (codes and syncing), a real microphone, real sound on a phone |
-| FT | Planned 29 Nov 2026 (Cliff's yes to the plan: club upgrade 26 Nov, founding members free 29 Nov). Starts after the sign-in gate is live; the go-live time is Cliff's call | | | | Needs confirmation before the build: how the app learns each player's plan with no n8n change (Cliff, 26 Nov). The `access` copy job (n8n `WvxWqs9KksQIG7fd`) may already carry what each buyer owns from Baserow Buyers; the founding-member tag ("app founding member") and the club subscription live in GHL. If neither reaches `access` today, a change to that job goes to Cliff first |
+| FC | Not started. Waits on the two club columns on `access` (Cliff's yes in the club sale session) | | | | |
+| FL | Not started. Waits on FC, and the first lesson cards and Bunny videos from the intake session | | | | |
+| FP | Not started. Waits on FL | | | | |
+| FT | Planned 29 Nov 2026 (Cliff's yes to the plan: club upgrade 26 Nov, founding members free 29 Nov; the upgrade became the Lean Guitarist Club card on 30 Nov). Starts after the sign-in gate is live; the go-live time is Cliff's call | | | | Needs confirmation before the build: how the app learns each player's plan with no n8n change (Cliff, 26 Nov). The `access` copy job (n8n `WvxWqs9KksQIG7fd`) may already carry what each buyer owns from Baserow Buyers; the founding-member tag ("app founding member") and the club subscription live in GHL. If neither reaches `access` today, a change to that job goes to Cliff first |
 
 ## 7. Setup outside the code (each job in a session of its own, started by the main session)
 
@@ -215,6 +285,12 @@ Each session updates its own row when it ends.
    the email you bought with". Written by `adzup-email-marketing` and `adzup-product-delivery`,
    checked by `adzup-legal`, sent or published only on Cliff's yes. Wording rules: "arranged
    for" the four chords, never "use only"; no lyrics; "$9", never "US$".
+
+5. Club library, outside the code: the two club columns on `access` and the feed (the club sale
+   session, on Cliff's yes); a Bunny Stream library with token authentication, the videos and the
+   lesson cards in Baserow (the intake session); Cliff pastes the Bunny token key into Supabase
+   (`private.app_secrets`) with the page open beside the box; the members' portal gets an "Open
+   the lesson library" link to the app (`adzup-product-delivery`, published on Cliff's yes).
 
 ## 8. How each session works, so none runs long
 
