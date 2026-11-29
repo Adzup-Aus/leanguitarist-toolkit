@@ -217,7 +217,7 @@ counting.
 
 - **The lock.** `LGClub.isMember()` is true while the signed-in player's own `access` row has
   `club_until` later than now. It is read on sign-in and each time the app comes back into view,
-  never cached past `club_until`. The first lesson in course order is open to every signed-in buyer (`lessons.free`): "Tuning your guitar" (lesson 1 of Joakim's course website list) is not among the uploads, so it is the earliest of Ex 1a, 1b and 1c, which come before "Picking and Intro" (Ex 1): row 65, "Working with a Metronome" (`private.lesson_free`, 30 Nov 2026).
+  never cached past `club_until`. The first lesson in course order is open to every signed-in buyer (`lessons.free`, worked out on every copy from Baserow "Order", so a reorder moves it): "Tuning your guitar" (lesson 1 of Joakim's course website list) is not among the uploads, so today it is "Guitar Basics" (Order 0.1, 30 Nov 2026). The exercise codes 1a, 1b and 1c are not shown, because Joakim's file codes swap 1b and 1c.
   Signed out: titles and the "Sign in or join" card only.
 - **Who sees what.** Club member (trial or paying): everything. Cancelled: open until
   `club_until`. Founding member, Core Chord Formula buyer without the club: app tools as FT sets,

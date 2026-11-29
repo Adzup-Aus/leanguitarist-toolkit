@@ -81,17 +81,9 @@ insert into private.lesson_holds (lesson_id, reason) values
   (60, 'names a commercial song (Oh, Pretty Woman): legal check first')
 on conflict (lesson_id) do nothing;
 
--- The free taster (Cliff, 30 Nov 2026: lesson 1 open to every signed-in buyer). Lesson 1 of the
--- 24 Nov list ("Tuning your guitar") is not among the uploads, so it is the earliest of Ex 1a, 1b
--- and 1c, which come before "Picking and Intro" (Ex 1): row 65, "Working with a Metronome". With no
--- row here, or that lesson not published, it is the first published course lesson.
-create table if not exists private.lesson_free (
-  lesson_id integer primary key,
-  created_at timestamptz not null default now()
-);
-revoke all on private.lesson_free from public, anon, authenticated;
-alter table private.lesson_free enable row level security;
-insert into private.lesson_free (lesson_id) select 65 where not exists (select 1 from private.lesson_free);
+-- The free taster (Cliff, 30 Nov 2026: lesson 1 open to every signed-in buyer) is the published
+-- course lesson with the lowest Order, worked out on every copy, so a reorder in Baserow moves it too.
+drop table if exists private.lesson_free;
 
 -- ---------------------------------------------------------------- the copy from Baserow
 -- p_rows: a JSON array, one object per lesson card (built by the n8n job):
@@ -108,7 +100,7 @@ set search_path = public, private
 as $$
 declare
   r jsonb; v_id integer; v_title text; v_vid text; v_pub boolean; v_hold text;
-  v_seen integer[] := '{}'; n_pub integer := 0; v_free integer;
+  v_seen integer[] := '{}'; n_pub integer := 0;
 begin
   if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'lessons_sync: p_rows must be an array'; end if;
   if jsonb_array_length(p_rows) < 10 then
@@ -133,7 +125,7 @@ begin
         coalesce((r->>'order')::numeric, 0),
         public.lesson_skill(coalesce(v_title,'')),
         coalesce(v_title, '(no title)'),
-        nullif(r->>'exercises',''),
+        case when coalesce(r->>'exercises','') ~* '^\s*1\s*[a-c]\s*$' then null else nullif(r->>'exercises','') end, -- Joakim's file codes 1a to 1c swap 1b and 1c, so they are left off
         nullif(r->>'seconds','')::numeric::integer,
         nullif(r->>'summary',''),
         nullif(r->>'chords',''),
@@ -162,15 +154,12 @@ begin
     if v_pub then n_pub := n_pub + 1; end if;
   end loop;
   update public.lessons set published = false, updated_at = now() where published and not (id = any(v_seen));
-  -- position and level in course order; the free taster is private.lesson_free's lesson when it is
-  -- published, otherwise the first course lesson
-  select f.lesson_id into v_free from private.lesson_free f join public.lessons l on l.id = f.lesson_id
-   where l.published and l.shelf = 'course' order by f.created_at limit 1;
+  -- position and level in course order; the free taster is the first published course lesson
   with o as (
     select id, row_number() over (partition by shelf order by course_order, id) as p, shelf
       from public.lessons where published
   ), f as (
-    select o.id, case when v_free is not null then o.id = v_free else (o.shelf = 'course' and o.p = 1) end as free from o
+    select o.id, (o.shelf = 'course' and o.p = 1) as free from o
   )
   update public.lessons l set position = o.p, level = case when o.shelf = 'course' then ((o.p - 1) / 10) + 1 else null end,
          free = f.free

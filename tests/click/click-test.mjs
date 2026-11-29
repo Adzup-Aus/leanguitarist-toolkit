@@ -516,6 +516,8 @@ try {
   let member = false, srvProg = [], writes = [];
   const iso = ms => new Date(Date.now() + ms).toISOString();
   await p.route(/\/rest\/v1\/lessons\?/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(L) }));
+  // the practice log the played player sends to and reads back (minutes watched go there)
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') held++; return r.fulfill({ status: r.request().method() === 'GET' ? 200 : 201, contentType: 'application/json', body: '[]' }); });
   await p.route(/\/rest\/v1\/lesson_progress/, async r => {
     const m = r.request().method(), one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
     if (m === 'GET') { const id = Number((r.request().url().match(/lesson_id=eq\.(\d+)/) || [])[1]); const rows = id ? srvProg.filter(x => x.lesson_id === id) : srvProg; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? (rows[0] || null) : rows) }); }
@@ -562,23 +564,25 @@ try {
   await p.evaluate(() => flOpen(9001)); await sleep(800);
   row(!!(await p.$('#flFrame')), 'Lessons: buyer not in the club, lesson 1 (free taster) plays', String(!!(await p.$('#flFrame'))));
   t = await txt('#t-home .fl-today'); await p.evaluate(() => switchTab('home')); await sleep(200); t = await txt('#t-home .fl-today');
-  row(/Today's lesson/.test(t) && /lesson one/.test(t), "Home: Today's lesson card", t.slice(0, 90));
+  row(/Today's lesson/i.test(t) && /lesson one/.test(t), "Home: Today's lesson card", t.slice(0, 90));
 
   // a member: plays to 90% and it ticks, the minutes go into the practice log
   member = true; await signIn(); writes = [];
+  await p.evaluate(() => flOpen(9001)); await sleep(800);
+  await p.evaluate(async () => { for (let s = 0; s <= 91; s++) LGLessons._onTime(s, 100); }); await sleep(300);
   await p.evaluate(() => flOpen(9002)); await sleep(800);
   const fr = await p.$('#flFrame');
-  await p.evaluate(async () => { const c = LGLessons._cur(); for (let s = 0; s <= 54; s++) LGLessons._onTime(s, 60); });
+  await p.evaluate(async () => { for (let s = 0; s <= 54; s++) LGLessons._onTime(s, 60); });
   await sleep(600);
   const st = await p.evaluate(() => ({ done: LGLessons.isDone(9002), share: LGLessons.share(9002, 60), btn: (document.getElementById('flDone') || {}).innerText || '', meter: (document.getElementById('flMeter') || {}).innerText || '' }));
   row(!!fr && st.done && st.share >= 0.9 && /Done/.test(st.btn), 'Lessons: a member watches 90% and the lesson ticks', `share ${Math.round(st.share * 100)}%, button "${st.btn.trim()}"`);
   const wrote = writes.find(w => w.body && w.body.lesson_id === 9002 && w.body.done_at) || writes.find(w => w.m === 'PATCH' && w.body.done_at);
   row(!!wrote, 'Lessons: the tick is saved to the account', wrote ? `${wrote.m} lesson_progress done_at ${String(wrote.body.done_at).slice(0, 16)}` : 'no write');
   await p.evaluate(() => switchTab('home')); await sleep(300);
-  const pl = await p.evaluate(() => plViewEntries().filter(e => e.k === 'lesson').reduce((a, e) => a + e.s, 0));
-  row(pl >= 50, 'Lessons: minutes watched go into the practice log (kind lesson)', pl + ' seconds logged');
+  const pl = await p.evaluate(() => JSON.parse(localStorage.getItem('lg_plog') || '[]').filter(e => e.k === 'lesson').reduce((a, e) => a + e.s, 0));
+  row(pl >= 140, 'Lessons: minutes watched go into the practice log (kind lesson)', pl + ' seconds logged');
   t = await txt('#t-home .fl-today');
-  row(/lesson three/.test(t), "Home: Today's lesson moves on to the next lesson not done", t.slice(0, 80));
+  row(/lesson three/.test(t), "Home: Today's lesson moves on to the next lesson not done (lessons one and two done)", t.slice(0, 80));
   // un-tick by hand, tick by hand
   await p.evaluate(() => flOpen(9002)); await sleep(500); await p.tap('#flDone'); await sleep(200);
   const un = await p.evaluate(() => LGLessons.isDone(9002)); await p.tap('#flDone'); await sleep(200);
@@ -597,7 +601,7 @@ try {
   member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club/.test(await txt('#t-lesson')), 'Lessons: membership ends while watching, the lesson locks', (await txt('#t-lesson')).slice(0, 70));
   await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
-  for (const re of [/\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+  for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
