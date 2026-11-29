@@ -511,6 +511,129 @@ try {
   await page.evaluate(() => closeMetronome()); await sleep(100); const m2 = await logged('metronome');
   row(m1 === m0 + 1 && m2 === m1, 'Metronome: Stop logs the time as practice, closing adds nothing', `practice entries ${m0} -> ${m1}, after closing ${m2}`);
 } catch (e) { row(false, 'Strum picture checks', String(e.message || e).split('\n')[0]); }
+// ---------- 4. the Lean Guitarist Club lock (FC) ----------
+// The club states sit behind sign-in, so the walk above sees only the signed-out card. Here the test
+// plays a signed-in player in the page (sbUser and accessOk set in the browser, no real session) and
+// answers the app's read of its own access row itself, so no account is needed and nothing is written.
+try {
+  const p = page;
+  await fresh(p);
+  let clubDelay = 0; // ms the test holds the access read back, to play a slow connection
+  let clubRow = null; // what the access row read answers: an object, 'nocolumn' (42703), or null (no club)
+  await p.route(/\/rest\/v1\/access\?.*club_until/, async route => {
+    if (clubDelay) await sleep(clubDelay);
+    if (clubRow === 'nocolumn') return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '42703', message: 'column access.club_until does not exist' }) });
+    const r = { club_until: null, club_status: null, ...(clubRow || {}) };
+    const one = /vnd\.pgrst\.object/.test(route.request().headers()['accept'] || '');
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? r : [r]) });
+  });
+  // no real navigation to the club page from these checks: the link's own handler still runs
+  await p.evaluate(() => document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#fcJoin')) e.preventDefault(); }, true));
+  const home = () => p.evaluate(() => { const c = document.querySelector('#t-home .fc-card'); return c ? c.innerText.replace(/\s+/g, ' ').trim() : ''; });
+  const PRICE = '$1 for 7 days, then $19 a month. Cancel any time. Included while your membership is active. Charged in US dollars.';
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  const back = () => p.evaluate(() => { lastPull = Date.now(); plLastPull = Date.now(); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); renderHome(); });
+
+  // The join link is one setting, LGClub.JOIN_URL. While it is null (no live club page yet) the card
+  // shows the price and "Opening soon" with nothing that leads to the club page
+  const noJoin = () => p.evaluate(() => [...document.querySelectorAll('#t-home .fc-card button, #t-home .fc-card a, #fcAcct button, #fcJoin')].filter(e => /Join/.test(e.innerText) || e.id === 'fcJoin').length);
+  const url0 = await p.evaluate(() => LGClub.JOIN_URL);
+  let h0 = await home();
+  if (url0 === null) {
+    row(h0.includes('Opening soon') && h0.includes(PRICE) && (await noJoin()) === 0, 'Club: join link not set yet, card says "Opening soon" with nothing to tap', h0.slice(0, 120));
+    clubRow = null; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+    h0 = await home(); const n0 = await noJoin(); await p.evaluate(() => { closeSignin(); sbUser = null; accessOk = false; renderHome(); });
+    row(h0.includes('Opening soon') && n0 === 0, 'Club: join link not set yet, signed in: Home and account screen offer no Join', h0.slice(0, 80));
+  } else row(true, 'Club: join link set', url0);
+  await p.evaluate(() => { LGClub.JOIN_URL = 'https://offers.leanguitarist.com/club/'; renderHome(); });
+  let h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && h.includes(PRICE) && h.includes('Already a member? Sign in') && !/US\$/.test(h), 'Club: signed out, Home shows the club card', h.slice(0, 120));
+  await p.tap('#t-home .fc-card .fc-btn'); await sleep(300);
+  const sheet = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none', href: a && a.href, target: a && a.target, text: document.getElementById('siBody').innerText }; });
+  row(sheet.shown && sheet.href === 'https://offers.leanguitarist.com/club/' && sheet.target === '_blank' && sheet.text.includes(PRICE), 'Club: card opens the club sheet', `sheet ${sheet.shown ? 'open' : 'closed'}, Join goes to ${sheet.href} (${sheet.target})`);
+  await p.tap('#fcJoin'); await sleep(300);
+  const went = await p.evaluate(() => ({ at: ((() => { try { return JSON.parse(localStorage.getItem('lg_club_checkout')); } catch (_) { return null; } })() || {}).at || 0, shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none' }));
+  row(went.at > 0 && !went.shown, 'Club: Join for $1 notes the trip to the club page and closes the sheet', `noted ${went.at ? 'yes' : 'no'}, sheet ${went.shown ? 'still open' : 'closed'}`);
+  await p.evaluate(() => localStorage.removeItem('lg_club_checkout'));
+
+  clubRow = null; await signIn(); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !h.includes('Already a member'), 'Club: signed in, not in the club (Core Chord Formula or founding buyer)', h.slice(0, 80));
+  await p.evaluate(() => showSignin('account')); await sleep(200);
+  let acct = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/not in the Lean Guitarist Club/.test(acct) && /Join the Lean Guitarist Club/.test(acct), 'Club: account screen, not in the club', acct.replace(/\s+/g, ' ').slice(0, 90));
+  await p.evaluate(() => closeSignin());
+
+  clubRow = 'nocolumn'; await signIn(); h = await home();
+  row(h.includes('Join the Lean Guitarist Club'), 'Club: club columns missing on access (42703) means not in the club', h.slice(0, 60));
+
+  clubRow = { club_until: iso(5 * 864e5), club_status: 'trial' }; await signIn(); h = await home();
+  const inClub = await p.evaluate(() => LGClub.isMember());
+  row(inClub && h.includes("You're in the Lean Guitarist Club") && /7-day trial, open until \d+ \w+ 20\d\d/.test(h), 'Club: club member (trial) sees the club open', h.slice(0, 110));
+  await p.evaluate(() => showSignin('account')); await sleep(200);
+  acct = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/open until \d+ \w+ 20\d\d/.test(acct) && !/Join/.test(acct), 'Club: account screen shows the club and its end date', acct.replace(/\s+/g, ' ').slice(0, 90));
+  await p.evaluate(() => closeSignin());
+  for (const [st, want] of [['active', /active, open until/], ['cancelled', /cancelled\. Your membership stays open until/], ['past_due', /didn't go through/]]) {
+    clubRow = { club_until: iso(3 * 864e5), club_status: st }; await signIn(); h = await home();
+    row(want.test(h), `Club: ${st} member wording`, h.replace(/^.*?Club /, '').slice(0, 100));
+  }
+
+  clubRow = { club_until: iso(5 * 864e5), club_status: 'active' }; await signIn();
+  clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await back(); await sleep(800); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !(await p.evaluate(() => LGClub.isMember())), 'Club: club_until passed, locked again on return to the app', h.slice(0, 60));
+
+  clubRow = { club_until: iso(2500), club_status: 'active' }; await signIn(); const was = await p.evaluate(() => LGClub.isMember());
+  await sleep(3500); h = await home();
+  row(was && h.includes('Join the Lean Guitarist Club'), 'Club: club_until passes while the app stays open, locks on the dot', `member ${was} -> card: ${h.slice(0, 40)}`);
+
+  clubRow = null; await signIn();
+  await p.evaluate(() => { LGClub.cfg.pollMs = 400; LGClub.cfg.pollForMs = 2500; localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })); });
+  await back(); await sleep(300); h = await home();
+  const waitTxt = h;
+  clubRow = { club_until: iso(7 * 864e5), club_status: 'trial' }; await sleep(1200); h = await home();
+  row(/on its way/.test(waitTxt) && /checking every 20 seconds/i.test(waitTxt) && h.includes("You're in the Lean Guitarist Club"), 'Club: back from the club page, "on its way", then open when access arrives', `${waitTxt.slice(0, 60)} -> ${h.slice(0, 50)}`);
+  clubRow = null; await signIn(); await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' }))); await back(); await sleep(3500); h = await home();
+  row(/up to 30 minutes/.test(h), 'Club: still not there after the checks, "it can take up to 30 minutes"', h.slice(0, 110));
+  await p.tap('#t-home .fc-wait .fc-btn'); await sleep(400);
+  const t = await p.evaluate(() => document.getElementById('toast').textContent);
+  row(/30 minutes|in the club/.test(t), 'Club: Check again', `says "${t}"`);
+
+  // (outside check round 1) the waiting card never sticks: another player signing in on the phone, or a trip
+  // older than 30 minutes, brings the Join card back
+  await p.evaluate(async () => { sbUser = { id: 'click-test-user-2', email: 'click-test-2@example.com' }; accessOk = true; await LGClub.onReturn(); await new Promise(r => setTimeout(r, 300)); renderHome(); });
+  h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h), 'Club: another player signs in on the phone: no waiting card, Join shows', h.slice(0, 70));
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 31 * 60000, user: 'click-test-user' })));
+  await back(); await sleep(600); h = await home();
+  const tripGone = await p.evaluate(() => localStorage.getItem('lg_club_checkout'));
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !tripGone, 'Club: a trip to the club page over 30 minutes ago: Join shows, trip cleared', h.slice(0, 70));
+  // (outside check round 3) the club sheet open while access arrives turns into "You're in the club"
+  clubRow = null; await signIn(); await p.evaluate(() => openClub()); await sleep(200);
+  const sh0 = await p.evaluate(() => !!document.getElementById('fcJoin'));
+  clubRow = { club_until: iso(7 * 864e5), club_status: 'trial' }; await p.evaluate(() => LGClub.refresh()); await sleep(300);
+  const sh1 = await p.evaluate(() => ({ join: !!document.getElementById('fcJoin'), text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }));
+  await p.evaluate(() => closeSignin());
+  row(sh0 && !sh1.join && /You're in the club/.test(sh1.text), 'Club: the club sheet open when access arrives redraws to "You\'re in the club"', sh1.text.slice(0, 80));
+  // (outside check round 2) the waiting card ends 30 minutes after the trip even while the app stays open
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 30 * 60000 + 2000, user: 'click-test-user' })));
+  await back(); await sleep(500); const hw = await home(); await sleep(2500); h = await home();
+  row(/on its way/.test(hw) && h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h), 'Club: the waiting card ends when its 30 minutes are up, app still open', `${hw.slice(20, 50)} -> ${h.slice(20, 50)}`);
+  // (round 2) a slow read for player A that lands after player B signed in does not give B A's waiting card
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })));
+  clubDelay = 1500;
+  await p.evaluate(() => { lastPull = Date.now(); plLastPull = Date.now(); LGClub.onReturn(); sbUser = { id: 'click-test-user-2', email: 'click-test-2@example.com' }; accessOk = true; });
+  await sleep(2500); clubDelay = 0; await p.evaluate(() => renderHome()); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !(await p.evaluate(() => LGClub.waiting())), "Club: A's slow read lands after B signed in: B sees Join, not A's waiting card", h.slice(20, 60));
+  clubRow = { club_until: iso(40 * 864e5), club_status: 'active' }; await signIn(); h = await home();
+  row(h.includes("You're in the Lean Guitarist Club"), 'Club: membership 40 days ahead (past the browser timer limit) shows open', h.slice(0, 80));
+  await p.evaluate(() => { sbUser = null; accessOk = false; renderHome(); }); h = await home();
+  row(h.includes('Already a member? Sign in') && !(await p.evaluate(() => LGClub.isMember())), 'Club: signed out again, the card asks to sign in or join', h.slice(0, 60));
+  await p.unroute(/\/rest\/v1\/access\?.*club_until/);
+} catch (e) { row(false, 'Club checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
