@@ -1,6 +1,6 @@
 /* Core Chord Formula Toolkit - offline service worker */
 /* NOTE: bump CACHE on every deploy that changes a precached asset. */
-const CACHE = "ccf-toolkit-v15";
+const CACHE = "ccf-toolkit-v16";
 
 /* App shell. index.html and the app's own scripts and styles are network-first
    (see below) so deploys reach returning users immediately; these are the
@@ -13,6 +13,7 @@ const ASSETS = [
   "./css/f4.css",
   "./css/f5.css",
   "./css/f3.css",
+  "./css/fc.css",
   "./js/ops.js",
   "./js/data.js",
   "./js/core.js",
@@ -25,6 +26,7 @@ const ASSETS = [
   "./js/ready.js",
   "./js/account.js",
   "./js/reminders.js",
+  "./js/club.js",
   "./js/clock.js",
   "./js/metronome.js",
   "./js/chordlib.js",
