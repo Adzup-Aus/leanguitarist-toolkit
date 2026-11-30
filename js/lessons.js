@@ -212,9 +212,11 @@ const LGLessons=(()=>{
     if(cur!==me) return;
     if(!r.ok){ box.innerHTML=lockHtml(l,r.reason); return; }
     const src=r.url+(r.url.indexOf("?")<0?"?":"&")+"autoplay=false&preload=true&responsive=true";
-    box.innerHTML='<div class="fl-frame"><iframe id="flFrame" title="'+esc(l.title)+'" src="'+esc(src)+'" loading="lazy" allow="accelerometer;gyroscope;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe></div>';
-    let lib; try{ lib=await playerLib(); }catch(e){ err("lessons: player events",e); return; }
+    /* player.js first, so the player is listening before the frame says it is ready */
+    let lib=null; try{ lib=await playerLib(); }catch(e){ err("lessons: player events",e); }
     if(cur!==me) return;
+    box.innerHTML='<div class="fl-frame"><iframe id="flFrame" title="'+esc(l.title)+'" src="'+esc(src)+'" allow="accelerometer;gyroscope;autoplay;encrypted-media;picture-in-picture;fullscreen" allowfullscreen></iframe></div>';
+    if(!lib) return;
     try{
       const pl=new lib.Player(document.getElementById("flFrame"));
       me.player=pl;

@@ -1,5 +1,5 @@
 {
-"note": "Lesson cards from Baserow table 876 (LEA112), 30 Nov 2026, only the fields the n8n copy sends. Video ids replaced.",
+"note": "Lesson cards from Baserow table 876 (LEA112), 30 Nov 2026, only the fields the n8n copy sends. Video ids replaced. Bunny links point at library 825510, as the cards did on 30 Nov 2026 before the re-hosting.",
 "results": [
 {
 "id": 3,
@@ -22,7 +22,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-003",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-003"
 },
 {
 "id": 4,
@@ -61,7 +62,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-004",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-004"
 },
 {
 "id": 5,
@@ -100,7 +102,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-005",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-005"
 },
 {
 "id": 6,
@@ -134,7 +137,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-006",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-006"
 },
 {
 "id": 7,
@@ -173,7 +177,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-007",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-007"
 },
 {
 "id": 8,
@@ -217,7 +222,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-008",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-008"
 },
 {
 "id": 9,
@@ -256,7 +262,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-009",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-009"
 },
 {
 "id": 10,
@@ -290,7 +297,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-010",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-010"
 },
 {
 "id": 11,
@@ -329,7 +337,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-011",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-011"
 },
 {
 "id": 12,
@@ -373,7 +382,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-012",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-012"
 },
 {
 "id": 13,
@@ -417,7 +427,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-013",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-013"
 },
 {
 "id": 14,
@@ -456,7 +467,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-014",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-014"
 },
 {
 "id": 15,
@@ -495,7 +507,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-015",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-015"
 },
 {
 "id": 16,
@@ -529,7 +542,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-016",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-016"
 },
 {
 "id": 17,
@@ -563,7 +577,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-017",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-017"
 },
 {
 "id": 18,
@@ -602,7 +617,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-018",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-018"
 },
 {
 "id": 19,
@@ -636,7 +652,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-019",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-019"
 },
 {
 "id": 20,
@@ -670,7 +687,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-020",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-020"
 },
 {
 "id": 21,
@@ -704,7 +722,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 22,
@@ -743,7 +762,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 23,
@@ -782,7 +802,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 24,
@@ -821,7 +842,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 25,
@@ -865,7 +887,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": "Smoke on the Water - Deep Purple"
+"Songs named": "Smoke on the Water - Deep Purple",
+"Bunny link": null
 },
 {
 "id": 26,
@@ -899,7 +922,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 27,
@@ -933,7 +957,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": "Pretty Woman - Roy Orbison, Pretty Woman - Van Halen"
+"Songs named": "Pretty Woman - Roy Orbison, Pretty Woman - Van Halen",
+"Bunny link": null
 },
 {
 "id": 28,
@@ -967,7 +992,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 29,
@@ -1006,7 +1032,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 30,
@@ -1040,7 +1067,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 31,
@@ -1079,7 +1107,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 32,
@@ -1113,7 +1142,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 33,
@@ -1152,7 +1182,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 34,
@@ -1196,7 +1227,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 35,
@@ -1235,7 +1267,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 36,
@@ -1269,7 +1302,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 37,
@@ -1313,7 +1347,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 38,
@@ -1357,7 +1392,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 39,
@@ -1396,7 +1432,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 40,
@@ -1440,7 +1477,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 41,
@@ -1479,7 +1517,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 42,
@@ -1523,7 +1562,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 43,
@@ -1567,7 +1607,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 44,
@@ -1606,7 +1647,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 45,
@@ -1645,7 +1687,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 46,
@@ -1684,7 +1727,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 47,
@@ -1723,7 +1767,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 48,
@@ -1762,7 +1807,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 49,
@@ -1806,7 +1852,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 50,
@@ -1850,7 +1897,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 51,
@@ -1889,7 +1937,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 52,
@@ -1933,7 +1982,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 53,
@@ -1967,7 +2017,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 54,
@@ -2006,7 +2057,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 55,
@@ -2050,7 +2102,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 56,
@@ -2089,7 +2142,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 57,
@@ -2123,7 +2177,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 58,
@@ -2157,7 +2212,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 59,
@@ -2196,7 +2252,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": "Unspecified Jimi Hendrix song (riff inspired by Jimi Hendrix)"
+"Songs named": "Unspecified Jimi Hendrix song (riff inspired by Jimi Hendrix)",
+"Bunny link": null
 },
 {
 "id": 60,
@@ -2230,7 +2287,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": "Oh, Pretty Woman - Roy Orbison"
+"Songs named": "Oh, Pretty Woman - Roy Orbison",
+"Bunny link": null
 },
 {
 "id": 61,
@@ -2269,7 +2327,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 62,
@@ -2303,7 +2362,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 63,
@@ -2342,7 +2402,8 @@
 "color": "dark-green"
 },
 "Bunny video id": null,
-"Songs named": ""
+"Songs named": "",
+"Bunny link": null
 },
 {
 "id": 64,
@@ -2371,7 +2432,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-064",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-064"
 },
 {
 "id": 65,
@@ -2400,7 +2462,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-065",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-065"
 },
 {
 "id": 66,
@@ -2429,7 +2492,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-066",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-066"
 },
 {
 "id": 67,
@@ -2452,7 +2516,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-067",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-067"
 },
 {
 "id": 68,
@@ -2486,7 +2551,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-068",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-068"
 },
 {
 "id": 69,
@@ -2525,7 +2591,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-069",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-069"
 },
 {
 "id": 70,
@@ -2559,7 +2626,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-070",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-070"
 },
 {
 "id": 71,
@@ -2593,7 +2661,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-071",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-071"
 },
 {
 "id": 72,
@@ -2627,7 +2696,8 @@
 "color": "red"
 },
 "Bunny video id": "test-video-072",
-"Songs named": ""
+"Songs named": "",
+"Bunny link": "https://iframe.mediadelivery.net/embed/825510/test-video-072"
 }
 ]
 }

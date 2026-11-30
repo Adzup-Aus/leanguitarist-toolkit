@@ -58,6 +58,9 @@ create table if not exists private.lesson_videos (
   video_id text not null,
   updated_at timestamptz not null default now()
 );
+-- The Bunny Stream library the video is in, read from the card's "Bunny link" (the videos move
+-- from library 825510 to 825533 while the intake re-hosts them).
+alter table private.lesson_videos add column if not exists library_id text not null default '825533';
 revoke all on private.lesson_videos from public, anon, authenticated;
 alter table private.lesson_videos enable row level security;
 
@@ -88,7 +91,8 @@ drop table if exists private.lesson_free;
 -- ---------------------------------------------------------------- the copy from Baserow
 -- p_rows: a JSON array, one object per lesson card (built by the n8n job):
 --   {id, order, title, exercises, seconds, summary, chords, skill_level, app_tools (array),
---    practice_tool, practice_setting, practice_bpm, book_pages, status, video_id, shelf, songs}
+--    practice_tool, practice_setting, practice_bpm, book_pages, status, video_id, link, shelf, songs}
+-- link ("Bunny link") gives the video's library; without one it is library 825533.
 -- songs ("Songs named") is read only to hold a lesson that names Knockin' on Heaven's Door; it is not stored.
 -- A card is published when it is Hosted, has a video id, has a title and is not held. A lesson
 -- whose card is gone stays in the table, unpublished, so players' progress is kept.
@@ -100,7 +104,7 @@ set search_path = public, private
 as $$
 declare
   r jsonb; v_id integer; v_title text; v_vid text; v_pub boolean; v_hold text;
-  v_seen integer[] := '{}'; n_pub integer := 0;
+  v_seen integer[] := '{}'; n_pub integer := 0; v_lib text;
 begin
   if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'lessons_sync: p_rows must be an array'; end if;
   if jsonb_array_length(p_rows) < 10 then
@@ -145,9 +149,10 @@ begin
       updated_at = case when (l.title, l.published, l.course_order, l.summary, l.seconds) is distinct from
         (excluded.title, excluded.published, excluded.course_order, excluded.summary, excluded.seconds) then now() else l.updated_at end;
     if v_vid is not null then
-      insert into private.lesson_videos (lesson_id, video_id, updated_at) values (v_id, v_vid, now())
-      on conflict (lesson_id) do update set video_id = excluded.video_id,
-        updated_at = case when private.lesson_videos.video_id is distinct from excluded.video_id then now() else private.lesson_videos.updated_at end;
+      v_lib := coalesce(substring(coalesce(r->>'link','') from '/embed/([0-9]+)/'), '825533');
+      insert into private.lesson_videos (lesson_id, video_id, library_id, updated_at) values (v_id, v_vid, v_lib, now())
+      on conflict (lesson_id) do update set video_id = excluded.video_id, library_id = excluded.library_id,
+        updated_at = case when (private.lesson_videos.video_id, private.lesson_videos.library_id) is distinct from (excluded.video_id, excluded.library_id) then now() else private.lesson_videos.updated_at end;
     else
       delete from private.lesson_videos where lesson_id = v_id;
     end if;
@@ -245,7 +250,7 @@ as $$
 declare
   v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
   v_acc jsonb; v_free boolean; v_pub boolean; v_vid text; v_key bytea; v_exp bigint; v_member boolean;
-  v_lib constant text := '825533';
+  v_lib text;
 begin
   if auth.uid() is null then return jsonb_build_object('ok', false, 'reason', 'signin'); end if;
   select to_jsonb(a) into v_acc from public.access a where a.email = v_email;
@@ -254,7 +259,7 @@ begin
   if not found or not v_pub then return jsonb_build_object('ok', false, 'reason', 'missing'); end if;
   v_member := coalesce(nullif(v_acc ->> 'club_until', '')::timestamptz > now(), false);
   if not (v_member or v_free) then return jsonb_build_object('ok', false, 'reason', 'club'); end if;
-  select v.video_id into v_vid from private.lesson_videos v where v.lesson_id = p_lesson;
+  select v.video_id, v.library_id into v_vid, v_lib from private.lesson_videos v where v.lesson_id = p_lesson;
   if v_vid is null then return jsonb_build_object('ok', false, 'reason', 'missing'); end if;
   v_exp := extract(epoch from now() + interval '6 hours')::bigint;
   select s.value into v_key from private.app_secrets s where s.name = 'bunny_embed_token_key';

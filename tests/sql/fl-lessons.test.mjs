@@ -33,7 +33,7 @@ const v = x => Array.isArray(x) ? x.map(i => i && typeof i === 'object' ? (i.val
 const cards = JSON.parse(readFileSync(cardsFile, 'utf8')).results.filter(r => v(r.Brand) === 'LEA112').map(r => ({
   id: r.id, order: r.Order, title: r['Lesson title'], exercises: r.Exercises, seconds: r['Length (seconds)'], summary: r['What it teaches'],
   chords: r.Chords, skill_level: v(r['Skill level']), app_tools: v(r['App tools']) || [], practice_tool: v(r['Practice tool']),
-  practice_setting: r['Practice setting'], practice_bpm: r['Practice tempo (bpm)'], book_pages: r['Book pages'], status: v(r.Status), video_id: r['Bunny video id'] }));
+  practice_setting: r['Practice setting'], practice_bpm: r['Practice tempo (bpm)'], book_pages: r['Book pages'], status: v(r.Status), video_id: r['Bunny video id'], link: r['Bunny link'], songs: v(r['Songs named']) }));
 const res = (await q(`select public.lessons_sync($1::jsonb) as r`, [JSON.stringify(cards)]))[0].r;
 console.log('sync:', JSON.stringify(res));
 const hosted = cards.filter(c => c.status === 'Hosted' && c.video_id && ![25,27,59,60].includes(c.id)).length;
@@ -59,7 +59,9 @@ const member = { role: 'authenticated', sub: U(1), email: 'member@x.com' }, buye
 const other = lv.find(x => x.position === 5);
 const otherId = (await q(`select id from public.lessons where position = 5 and shelf='course'`))[0].id;
 const play = async (who, id) => (await as(who, `select public.lesson_play($1) as r`, [id]))[0].r;
-let p = await play(member, otherId); ok(p.ok && /iframe\.mediadelivery\.net\/embed\/825533\//.test(p.url) && p.signed === false, 'member gets the address (unsigned until the key is in)', p.url);
+let p = await play(member, otherId); ok(p.ok && /iframe\.mediadelivery\.net\/embed\/825510\//.test(p.url) && p.signed === false, 'member gets the address in the library its Bunny link names (unsigned until the key is in)', p.url);
+const noLink = (await q(`select count(*)::int n from private.lesson_videos where library_id = '825533'`))[0].n;
+ok(noLink === 0, 'every video in the fixture is in the library its link names (825510 today)', String(noLink));
 p = await play(buyer, otherId); ok(!p.ok && p.reason === 'club', 'non-member buyer refused a club lesson', JSON.stringify(p));
 p = await play(buyer, 67); ok(p.ok, 'non-member buyer gets lesson 1 (free taster)');
 p = await play(lapsed, otherId); ok(!p.ok && p.reason === 'club', 'club_until passed: refused');
