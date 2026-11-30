@@ -416,7 +416,11 @@ try {
     PATTERNS.forEach(p => { const v = LGStrumVis.create(c, { steps: p.steps }); v.trace = []; const st = p.steps, kd = n => st[((n % 8) + 8) % 8];
       const dirOf = n => /[DU]/.test(kd(n)) ? kd(n) : (((n % 2) + 2) % 2 === 0 ? 'D' : 'U');
       for (let i = 0; i <= 850; i++) { const q = i / 100; v.pos = () => q; v.redraw(); const f = v.trace.pop(); frames++;
-        const [, , y, dp, topY, sideY, air, lit] = f, where = p.id + ' at ' + q.toFixed(2);
+        const [, , y, dp, topY, sideY, air, lit, txt, cur] = f, where = p.id + ' at ' + q.toFixed(2);
+        if (Math.abs(topY - cy) > 2.5 * sp + 18 && !air) bad.push(where + ': pick ' + (Math.abs(topY - cy) - 2.5 * sp).toFixed(0) + ' px past the strings but drawn touching');
+        if (!air && /air/i.test(txt)) bad.push(where + ': caption "' + txt + '" while the pick touches');
+        if (air && !/air/i.test(txt)) bad.push(where + ': caption "' + txt + '" while the pick is in the air');
+        if (!txt.startsWith(LGStrumVis.COUNT[cur] + ' ')) bad.push(where + ': caption "' + txt + '" but the count row lights ' + LGStrumVis.COUNT[cur] + ' (' + (cur + 1) + ')');
         if (Math.abs(topY - sideY) > 0.01) bad.push(where + ': picks at ' + topY.toFixed(1) + ' and ' + sideY.toFixed(1));
         if (air !== (dp > 0.5)) bad.push(where + ': caption says ' + (air ? 'air' : 'strum') + ' at depth ' + dp.toFixed(2));
         if (Math.abs(topY - cy) <= 2.5 * sp + 1) { across++;   // across the strings: which crossing is it?
@@ -491,13 +495,13 @@ try {
   // incoming side and rests past the strings, and two quick taps both swing through, in order
   await page.tap('#patbtn-2'); await sleep(300); await page.tap('#patbtn-2'); await sleep(200);
   const ys = [];
-  for (let n = 0; n < 3; n++) { await page.tap('#svp-2 .sv-step'); await sleep(1300); ys.push(await page.evaluate(() => { svView.trace = []; svView.redraw(); const f = svView.trace.pop(); svView.trace = null; return { y: f[2], solo: svView.solo }; })); }
+  for (let n = 0; n < 3; n++) { await page.tap('#svp-2 .sv-step'); await sleep(1300); ys.push(await page.evaluate(() => { svView.trace = []; svView.redraw(); const f = svView.trace.pop(); svView.trace = null; return { y: f[2], air: f[6], solo: svView.solo }; })); }
   await page.evaluate(() => { svView.trace = []; });
   await page.tap('#svp-2 .sv-step'); await sleep(30); await page.tap('#svp-2 .sv-step'); await sleep(1800);
   const dbl = await page.evaluate(() => { const tr = svView.trace; svView.trace = null;
     const steps = new Set(tr.filter(f => f[1] !== null).map(f => Math.round(f[1]))); return { frames: tr.length, swung: [...steps].sort((a, b) => a - b), rest: svView.rest }; });
-  row(ys[0].y > 0.9 && ys[1].y > 0.9 && ys[2].y < -0.9 && dbl.swung.includes(3) && dbl.swung.includes(4) && dbl.rest === 4.5, 'Strum: Step on a same-way pair (Rock Drive), and two quick taps',
-    `after D, D, U the pick rests at ${ys.map(f => f.y.toFixed(2)).join(', ')} (1 = past the high e, -1 = past the low E); two quick taps swung through steps ${dbl.swung.join(', ')} and rested at ${dbl.rest}`);
+  row(ys[0].y > 0.9 && ys[1].y > 0.9 && ys[2].y < -0.9 && ys.every(f => f.air) && dbl.swung.includes(3) && dbl.swung.includes(4) && dbl.rest === 4.5, 'Strum: Step on a same-way pair (Rock Drive), and two quick taps',
+    `after D, D, U the pick rests at ${ys.map(f => f.y.toFixed(2)).join(', ')} (1 = past the high e, -1 = past the low E), drawn in the air ${ys.map(f => f.air).join(', ')}; two quick taps swung through steps ${dbl.swung.join(', ')} and rested at ${dbl.rest}`);
   // Step strokes still queued are silenced by Play (they have their own output), and their lights cancelled
   for (let k = 0; k < 3; k++) await page.tap('#svp-2 .sv-step');   // the Rock Drive panel, open from the check above
   await page.tap('#patbtn-2'); await sleep(50);
@@ -531,6 +535,44 @@ try {
   row(keptObj.view === 'mirror' && keptObj.hand === 'L', 'Strum picture: Mirror and Left-handed saved on the device', 'saved ' + kept);
 
   // play-along: the small picture under the chord boxes, in time with the song's own pattern
+  // live, on the real audio clock (round 2 of the outside check on SV2): every pattern on the Strum tab at
+  // 60 bpm for 5 s, then the small pictures in play-along and the metronome. Each drawn frame within 0.05 of
+  // a step of a crossing is checked: on a strum or chk the pick is against the strings and the caption does
+  // not say "air"; on a miss or a half-way return it is in the air and the caption says so; both picks level.
+  // On the Strum tab every crossing of the bar (each step, each half-way return) must have been seen.
+  await page.evaluate(() => { window.__svLive = (v, tr) => {
+    const hit = d => /[DUx]/.test(d), dirOf = n => /[DU]/.test(v.kindAt(n)) ? v.kindAt(n) : (((n % 2) + 2) % 2 === 0 ? 'D' : 'U');
+    const seen = new Set(), types = {}, bad = [];
+    tr.forEach(f => { if (f[1] === null) return; const q = f[1], n = Math.round(q), hf = Math.floor(q) + 0.5; let at = null, touch = false;
+      if (Math.abs(q - n) < 0.05) { at = n; touch = hit(v.kindAt(n)); }
+      else if (Math.abs(q - hf) < 0.05 && dirOf(Math.floor(q)) === dirOf(Math.floor(q) + 1)) at = hf;
+      if (at === null) return; seen.add(((at % 8) + 8) % 8);
+      const kd = at % 1 ? 'return' : v.kindAt(at) === 'x' ? 'chk' : touch ? 'strum' : 'miss'; types[kd] = (types[kd] || 0) + 1;
+      if (f[6] === touch || (f[3] < 0.5) !== touch || /air/i.test(f[8]) === touch || Math.abs(f[4] - f[5]) > 0.01) bad.push(kd + ' at ' + q.toFixed(2) + ': depth ' + f[3].toFixed(2) + ', caption "' + f[8] + '"'); });
+    const want = []; for (let s = 0; s < 8; s++) { want.push(s); if (dirOf(s) === dirOf(s + 1)) want.push(s + 0.5); }
+    return { missing: want.filter(x => !seen.has(x)), types, bad, frames: tr.length }; }; });
+  const live = [];
+  for (let i = 0; i < 6; i++) {
+    await page.locator('#patbtn-' + i).scrollIntoViewIfNeeded(); await page.tap('#patbtn-' + i); await sleep(300);
+    const r = await page.evaluate(async i => { const e = document.querySelector('#pat-' + PATTERNS[i].id + ' input[type=range]'); e.value = 60; e.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 300)); svView.trace = []; await new Promise(r => setTimeout(r, 5000)); const tr = svView.trace; svView.trace = null; return window.__svLive(svView, tr); }, i);
+    await page.tap('#patbtn-' + i); await sleep(200);
+    live.push(Object.assign({ id: await page.evaluate(i => PATTERNS[i].id, i) }, r));
+  }
+  const ok = live.every(r => !r.missing.length && !r.bad.length && r.frames > 200);
+  row(ok, 'Strum: all 6 patterns playing at 60 bpm, touching or in the air at every crossing',
+    live.map(r => `${r.id}: ${Object.entries(r.types).map(([t, n]) => t + ' ' + n).join(', ')}` + (r.missing.length ? `, not seen ${r.missing.join(' ')}` : '') + (r.bad.length ? `, wrong ${r.bad.length}: ${r.bad.slice(0, 2).join('; ')}` : '')).join(' | '));
+  { const sk = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
+    await page.evaluate(k => openPlayAlong(k), sk); await sleep(300); await page.tap('#paGo'); await sleep(2600);
+    const pr = await page.evaluate(async () => { pa.sv.trace = []; await new Promise(r => setTimeout(r, 6000)); const tr = pa.sv.trace; pa.sv.trace = null; return window.__svLive(pa.sv, tr); });
+    await page.tap('#paGo'); await sleep(150); await page.evaluate(() => closePlayAlong()); await sleep(100);
+    await page.evaluate(() => openMetronome()); await sleep(200); await page.tap('#mStrum button[data-p="Folk"]'); await page.tap('#mPlay'); await sleep(800);
+    const mr = await page.evaluate(async () => { const v = LGMetronome.strumPicture; v.trace = []; await new Promise(r => setTimeout(r, 6000)); const tr = v.trace; v.trace = null; return window.__svLive(v, tr); });
+    await page.tap('#mPlay'); await sleep(150); await page.tap('#mStrum button[data-p=""]'); await page.evaluate(() => closeMetronome()); await sleep(100);
+    const sm = r => Object.entries(r.types).map(([t, n]) => t + ' ' + n).join(', ') + (r.bad.length ? `, wrong ${r.bad.length}: ${r.bad.slice(0, 2).join('; ')}` : '');
+    row(!pr.bad.length && pr.types.strum > 3 && pr.types.return > 0 && !mr.bad.length && mr.types.strum > 3 && mr.types.miss > 0,
+      'Play-along and metronome small pictures: touching or in the air at every crossing seen', `play-along (Rock Drive): ${sm(pr)} | metronome (Folk Roll): ${sm(mr)}`); }
+
   const k = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
   const pl0 = await logged('playalong');
   await page.evaluate(k => openPlayAlong(k), k); await sleep(300);
