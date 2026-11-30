@@ -271,7 +271,9 @@ async function tryControl(p, scr, sname, c) {
   const b = await snap(p); const sb = await state(p);
   let what = effect(a, b, sa, sb, p.__dialog), primed = '';
   // a slider or a list the test moved itself proves nothing by its own new value: the app must react
-  if (['range', 'select-one'].includes(c.type) || c.tag === 'select') what = what.filter(w => w !== 'value changes');
+  // a slider, a list, a tick box or a round option changes its own value even when the app ignores it,
+  // so for these only what the app does about it counts (a saved choice, a changed screen, a sound)
+  if (['range', 'select-one', 'checkbox', 'radio'].includes(c.type) || c.tag === 'select') what = what.filter(w => w !== 'value changes');
   if (!what.length && !p.__errs.slice(e0).length) {
     // nothing changed: the control may already be at its setting (a filter already selected, a timer
     // already on 15 min, the capo already at 0). Use a neighbour in the same row first, then the control again.

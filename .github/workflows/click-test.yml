@@ -85,7 +85,8 @@ jobs:
         id: test
         run: node click-test.mjs "$PREVIEW"
       - name: Report the result on the pull request (also when an earlier step broke, so it never stays pending)
-        if: always()
+        # a run cancelled by a newer one for the same preview reports nothing: the newer run reports instead
+        if: ${{ !cancelled() }}
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
