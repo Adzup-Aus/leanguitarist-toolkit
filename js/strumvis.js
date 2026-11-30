@@ -155,7 +155,7 @@
     const cy = hS/2, sp = compact ? hS/11 : Math.min(20, hS/8.5), A = Math.min(sp * 4.1, cy - 18);
     const band = Math.min(0.95, (2.5 * sp + 4) / A);   // the outer strings (and a little of the pick), as a share of the swing
     const mo = solo ? soloMotion(kind, pp, v.solo) : motion(kind, pp);
-    const dp = solo ? soloDepth(kind, pp, v.solo, band) : depth(kind, pp, band), air = dp > 0.5, py = cy + A * mo.y;
+    const dp = solo ? soloDepth(kind, pp, v.solo, band) : depth(kind, pp, band), air = dp > 0, py = cy + A * mo.y;
 
     /* the last stroke that touched the strings, and how long ago (in steps) */
     let lh = 9, lk = 0, ld = "-";
@@ -207,9 +207,12 @@
     /* the caption says what the pick is doing now, the same as the pick: red against the strings
        (the strum's step and its name, a chk too), grey-blue in the air (the step just played and
        "Miss: in the air", or "In the air" on the way back after a strum), with the way the hand moves */
-    const hn = c !== null ? c : solo ? v.solo : !live ? mo.i : Math.floor(pp), hd = kind(hn);   // the count row lights the same step
+    /* the count follows the heard step, like the count row: before the pick reaches the middle
+       string (a stroke coming in, or a Step's lead-in) the caption names the stroke with no count */
+    const pre = live && ((c !== null && pp < c) || (solo && pp < v.solo));
+    const hn = c !== null ? c : solo ? v.solo : !live ? mo.i : Math.floor(pp), hd = kind(hn);
     const word = air && hits(hd) ? "In the air" : label(hd);
-    const txt = COUNT[modL(hn, L)] + "  " + (mo.down ? "↓ " : "↑ ") + word;
+    const txt = (pre ? "" : COUNT[modL(hn, L)] + "  ") + (mo.down ? "↓ " : "↑ ") + word;
     g.font = (compact ? "700 11px" : "700 13px") + " 'Open Sans', sans-serif";
     const tw = g.measureText(txt).width + 16, th = compact ? 19 : 22;
     let bx = Math.max(tx + 4, Math.min(tx + topW - tw - 4, neckLeft ? tx + topW*0.17 : tx + topW*0.83 - tw));
@@ -237,10 +240,11 @@
       v.trail.push([dp, mo.y]); if (v.trail.length > 26) v.trail.shift();
       for (let t = 1; t < v.trail.length; t++) { const a0 = v.trail[t-1], b0 = v.trail[t]; if (Math.abs(b0[1] - a0[1]) > 0.6) continue;   // never join across a jump
         const a = P(...a0), b = P(...b0), al = (t / v.trail.length * 0.5).toFixed(3);
-        g.strokeStyle = b0[0] > 0.5 ? "rgba(91,112,136," + al + ")" : "rgba(211,14,15," + al + ")"; g.lineWidth = 3; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+        g.strokeStyle = b0[0] > 0 ? "rgba(91,112,136," + al + ")" : "rgba(211,14,15," + al + ")"; g.lineWidth = 3; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
     } else if (!solo) {   // resting: the whole bar's path, dashed
       g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,4]); g.lineWidth = 1.5; g.beginPath();
-      for (let q = 0; q <= L + 1e-6; q += 0.02) { const pt = P(depth(kind, q, band), motion(kind, q).y); if (q === 0) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
+      let y0 = null;
+      for (let q = 0; q <= L + 1e-6; q += 0.02) { const y1 = motion(kind, q).y, pt = P(depth(kind, q, band), y1); if (y0 === null || Math.abs(y1 - y0) > 0.6) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); y0 = y1; }   // never join across a jump
       g.stroke(); g.restore();
     }
     const sp0 = P(dp, mo.y);
@@ -253,7 +257,7 @@
     g.restore();
 
     /* the count row */
-    const top = hS + 10, cur = c !== null ? modL(c, L) : solo ? (live && pp >= v.solo ? modL(v.solo, L) : -1) : live ? modL(pp, L) : -1, x0 = 8 + ((w - 16) - cw * L) / 2;
+    const top = hS + 10, cur = solo ? (live && pp >= v.solo ? modL(v.solo, L) : -1) : live ? modL(pp, L) : -1, x0 = 8 + ((w - 16) - cw * L) / 2;
     for (let n = 0; n < L; n++) {
       const cx = x0 + cw*n + cw/2, lt = n === cur, s = steps[n];
       g.fillStyle = lt ? C.red : C.soft; g.strokeStyle = lt ? C.red : C.line; g.lineWidth = 1;

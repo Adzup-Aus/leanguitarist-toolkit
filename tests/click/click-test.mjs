@@ -420,9 +420,10 @@ try {
         if (Math.abs(topY - cy) > 2.5 * sp + 18 && !air) bad.push(where + ': pick ' + (Math.abs(topY - cy) - 2.5 * sp).toFixed(0) + ' px past the strings but drawn touching');
         if (!air && /air/i.test(txt)) bad.push(where + ': caption "' + txt + '" while the pick touches');
         if (air && !/air/i.test(txt)) bad.push(where + ': caption "' + txt + '" while the pick is in the air');
-        if (!txt.startsWith(LGStrumVis.COUNT[cur] + ' ')) bad.push(where + ': caption "' + txt + '" but the count row lights ' + LGStrumVis.COUNT[cur] + ' (' + (cur + 1) + ')');
+        if (/^[1-4&] /.test(txt) && !txt.startsWith(LGStrumVis.COUNT[cur] + ' ')) bad.push(where + ': caption "' + txt + '" but the count row lights ' + LGStrumVis.COUNT[cur] + ' (' + (cur + 1) + ')');
+        if (cur !== ((Math.floor(q) % 8) + 8) % 8) bad.push(where + ': count row lights ' + (cur + 1) + ', the heard step is ' + (Math.floor(q) % 8 + 1));
         if (Math.abs(topY - sideY) > 0.01) bad.push(where + ': picks at ' + topY.toFixed(1) + ' and ' + sideY.toFixed(1));
-        if (air !== (dp > 0.5)) bad.push(where + ': caption says ' + (air ? 'air' : 'strum') + ' at depth ' + dp.toFixed(2));
+        if (air !== (dp > 0)) bad.push(where + ': caption says ' + (air ? 'air' : 'strum') + ' at depth ' + dp.toFixed(2));
         if (Math.abs(topY - cy) <= 2.5 * sp + 1) { across++;   // across the strings: which crossing is it?
           const n = Math.round(q), half = Math.floor(q) + 0.5, sameWay = dirOf(Math.floor(q)) === dirOf(Math.floor(q) + 1);
           const touch = sameWay && Math.abs(q - half) < Math.abs(q - n) ? false : /[DUx]/.test(kd(n));
@@ -543,12 +544,14 @@ try {
   await page.evaluate(() => { window.__svLive = (v, tr) => {
     const hit = d => /[DUx]/.test(d), dirOf = n => /[DU]/.test(v.kindAt(n)) ? v.kindAt(n) : (((n % 2) + 2) % 2 === 0 ? 'D' : 'U');
     const seen = new Set(), types = {}, bad = [];
+    const L = v.steps.length;
     tr.forEach(f => { if (f[1] === null) return; const q = f[1], n = Math.round(q), hf = Math.floor(q) + 0.5; let at = null, touch = false;
+      if (f[9] !== ((Math.floor(q) % L) + L) % L) bad.push('count row lights ' + (f[9] + 1) + ' at step ' + q.toFixed(2));   // the count follows the heard step
       if (Math.abs(q - n) < 0.05) { at = n; touch = hit(v.kindAt(n)); }
       else if (Math.abs(q - hf) < 0.05 && dirOf(Math.floor(q)) === dirOf(Math.floor(q) + 1)) at = hf;
       if (at === null) return; seen.add(((at % 8) + 8) % 8);
       const kd = at % 1 ? 'return' : v.kindAt(at) === 'x' ? 'chk' : touch ? 'strum' : 'miss'; types[kd] = (types[kd] || 0) + 1;
-      if (f[6] === touch || (f[3] < 0.5) !== touch || /air/i.test(f[8]) === touch || Math.abs(f[4] - f[5]) > 0.01) bad.push(kd + ' at ' + q.toFixed(2) + ': depth ' + f[3].toFixed(2) + ', caption "' + f[8] + '"'); });
+      if (f[6] === touch || (f[3] === 0) !== touch || /air/i.test(f[8]) === touch || Math.abs(f[4] - f[5]) > 0.01) bad.push(kd + ' at ' + q.toFixed(2) + ': depth ' + f[3].toFixed(2) + ', caption "' + f[8] + '"'); });
     const want = []; for (let s = 0; s < 8; s++) { want.push(s); if (dirOf(s) === dirOf(s + 1)) want.push(s + 0.5); }
     return { missing: want.filter(x => !seen.has(x)), types, bad, frames: tr.length }; }; });
   const live = [];
