@@ -405,6 +405,32 @@ try {
     return { n, lifts, bad, me, mir }; });
   row(air.bad.length === 0 && air.me === '233,211,173' && air.mir === '246,239,228', 'Strum picture: touching or in the air, from above and from the side',
     air.bad.length ? air.bad.join('; ') : `${air.n} steps: against the strings on every strum and chk, out in the air on every miss and on all ${air.lifts} half-way returns between strokes the same way; left edge ${air.me} (guitar from above) in my view, ${air.mir} (side view) in the mirror`);
+  // every frame of every pattern, drawn (round 1 of the outside check on SV2): the pick is steered through
+  // q = 0 .. 8.5 in hundredths of a step and each drawn frame is checked: both picks at the same height;
+  // while the pick is across the strings it is against them (depth 0) on a strum or chk and out in the air
+  // (depth 1) on a miss or a half-way return, from the first string to the last; the caption is grey-blue
+  // exactly when the pick is in the air; a string is lit only on a strum (never a chk, never in the air) and
+  // only once the drawn pick has reached it; and a new Step clears the side view's trail
+  const every = await page.evaluate(() => { const bad = [], c = document.createElement('canvas'); c.style.width = '343px'; document.body.appendChild(c);
+    const cy = 88, sp = 20; let frames = 0, across = 0;
+    PATTERNS.forEach(p => { const v = LGStrumVis.create(c, { steps: p.steps }); v.trace = []; const st = p.steps, kd = n => st[((n % 8) + 8) % 8];
+      const dirOf = n => /[DU]/.test(kd(n)) ? kd(n) : (((n % 2) + 2) % 2 === 0 ? 'D' : 'U');
+      for (let i = 0; i <= 850; i++) { const q = i / 100; v.pos = () => q; v.redraw(); const f = v.trace.pop(); frames++;
+        const [, , y, dp, topY, sideY, air, lit] = f, where = p.id + ' at ' + q.toFixed(2);
+        if (Math.abs(topY - sideY) > 0.01) bad.push(where + ': picks at ' + topY.toFixed(1) + ' and ' + sideY.toFixed(1));
+        if (air !== (dp > 0.5)) bad.push(where + ': caption says ' + (air ? 'air' : 'strum') + ' at depth ' + dp.toFixed(2));
+        if (Math.abs(topY - cy) <= 2.5 * sp + 1) { across++;   // across the strings: which crossing is it?
+          const n = Math.round(q), half = Math.floor(q) + 0.5, sameWay = dirOf(Math.floor(q)) === dirOf(Math.floor(q) + 1);
+          const touch = sameWay && Math.abs(q - half) < Math.abs(q - n) ? false : /[DUx]/.test(kd(n));
+          if (dp !== (touch ? 0 : 1)) bad.push(where + ': across the strings at depth ' + dp.toFixed(2) + ', should be ' + (touch ? 0 : 1));
+          if (touch) { const down = dirOf(n) === 'D'; lit.forEach((on, j) => { const sy = cy + (j - 2.5) * sp, reached = down ? topY >= sy - 0.5 : topY <= sy + 0.5, far = down ? topY >= sy + 0.5 : topY <= sy - 0.5;
+            if (kd(n) === 'x' ? on : (on && !reached) || (!on && far)) bad.push(where + ': string ' + (j + 1) + (on ? ' lit' : ' not lit') + ', pick at ' + topY.toFixed(1)); }); } }
+        if (dp > 0.5 && lit.some(Boolean)) bad.push(where + ': a string lit while the pick is in the air'); }
+      v.destroy(); });
+    const v = LGStrumVis.create(c, { steps: PATTERNS[0].steps }); v.trail = [[0, 1], [0, 0.9]]; v.oneShot = true; v.once(99, 3, 0.4, 0.15); const cleared = v.trail.length === 0; v.destroy(); c.remove();
+    return { frames, across, bad, cleared }; });
+  row(every.bad.length === 0 && every.cleared && every.across > 500, 'Strum picture: every drawn frame of every pattern (both picks, touching or in the air, caption, lit strings)',
+    every.bad.length ? every.bad.length + ' wrong, first: ' + every.bad.slice(0, 4).join('; ') : `${every.frames} frames over the 6 patterns, ${every.across} with the pick across the strings: picks level, against the strings on every strum and chk and in the air on every miss and half-way return from the first string to the last, caption agrees, strings light as the pick reaches them; a new Step clears the trail ${every.cleared}`);
   // a 6-step bar (3 beats, for the song map) and a booked step that plays something else (a song's last bar)
   const six = await page.evaluate(() => { const c = document.createElement('canvas'); c.style.width = '300px'; document.body.appendChild(c);
     const v = LGStrumVis.create(c, { steps: ['D','-','D','U','D','U'] }); v.mark(1, 6, 0.3); v.mark(1.3, 7, 0.3, '-');
