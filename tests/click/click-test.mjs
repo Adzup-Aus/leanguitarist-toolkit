@@ -452,6 +452,265 @@ try {
   await page.tap('button[aria-label="Close the metronome"]'); await sleep(200); s = await S(); row(!s.shown && !s.running, 'Metronome: close while playing', `shown ${s.shown}, running ${s.running}`);
 } catch (e) { row(false, 'Metronome checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 4. the strum picture (js/strumvis.js): Strum tab, play-along, metronome ----------
+// (30 Nov 2026, the swinging pick with Slow and Step). Its buttons appear only after Play, so the walk
+// above does not reach them; each is used here and must do what it says.
+try {
+  await fresh(page);
+  await page.evaluate(() => switchTab('strum')); await sleep(300);
+  // on every step of every pattern the pick crosses the strings in the strum's own direction,
+  // and touches them only on a strum or a muted chk (some patterns strum down on an "and")
+  const dirs = await page.evaluate(() => { const bad = []; let n = 0;
+    PATTERNS.forEach(p => p.steps.forEach((d, i) => { const m = LGStrumVis.motion(p.steps, i); n++;
+      const want = d === 'D' ? true : d === 'U' ? false : null;
+      if ((want !== null && m.down !== want) || m.touch !== (d === 'D' || d === 'U' || d === 'x') || Math.abs(m.y) > 1e-9) bad.push(p.id + ' step ' + (i + 1)); }));
+    return { n, bad }; });
+  row(dirs.bad.length === 0, 'Strum picture: pick direction on every step of every pattern', dirs.bad.length ? 'wrong on ' + dirs.bad.join(', ') : `${dirs.n} steps: each strum crossed in its own direction, on the middle string, touching only on strums`);
+  // a 6-step bar (3 beats, for the song map) and a booked step that plays something else (a song's last bar)
+  const six = await page.evaluate(() => { const c = document.createElement('canvas'); c.style.width = '300px'; document.body.appendChild(c);
+    const v = LGStrumVis.create(c, { steps: ['D','-','D','U','D','U'] }); v.mark(1, 6, 0.3); v.mark(1.3, 7, 0.3, '-');
+    const r = { first: v.kindAt(6), over: v.kindAt(7), plain: v.kindAt(9), m6: LGStrumVis.motion(['D','-','D','U','D','U'], 6).down };
+    v.destroy(); c.remove(); return r; });
+  row(six.first === 'D' && six.over === '-' && six.plain === 'U' && six.m6 === true, 'Strum picture: 3 beats a bar, and a step marked as silent', `step 7 of a 6-step bar plays ${six.first}, a step marked silent plays "${six.over}", step 10 plays ${six.plain}`);
+  const pic = sel => page.evaluate(s => { const c = document.querySelector(s); return c && c.width ? c.toDataURL() : ''; }, sel);
+  const logged = kind => page.evaluate(k => typeof plLoad === 'function' ? plLoad().filter(e => e.k === k).length : -1, kind);
+  const run = () => page.evaluate(() => svRun ? { idx: svRun.idx, bpm: svRun.clock.bpm, running: svRun.clock.running } : null);
+  const log0 = await logged('playalong');
+  await page.locator('#patbtn-4').scrollIntoViewIfNeeded(); await page.tap('#patbtn-4'); await sleep(700);
+  let r = await run(); const shown = await page.evaluate(() => { const p = document.getElementById('svp-4'); return !!p && !p.hidden && p.querySelector('canvas').clientWidth > 0; });
+  const f1 = await pic('#svp-4 canvas'); await sleep(170); const f2 = await pic('#svp-4 canvas');
+  const lit = await page.evaluate(() => document.querySelectorAll('.beat.hit[data-p="4"]').length);
+  row(!!(r && r.running) && shown && f1 && f1 !== f2 && lit === 1, 'Strum: Play shows the swinging pick, moving in time', `running ${!!(r && r.running)}, picture shown ${shown}, picture moved ${!!f1 && f1 !== f2}, lit step ${lit}`);
+  await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 70; e.dispatchEvent(new Event('input')); }); await sleep(100);
+  r = await run(); row(r && r.bpm === 70, 'Strum: speed slider while playing', 'set to 70, clock at ' + (r && r.bpm));
+  await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();
+  const slowTxt = await page.locator('#svp-4 .sv-slow').innerText(), slowBpm = await page.locator('#bpm-4').innerText();
+  row(r && r.bpm === 35 && /on/.test(slowTxt) && /35/.test(slowBpm), 'Strum: Slow on', `clock at ${r && r.bpm} (half of 70), button "${slowTxt}", speed shown "${slowBpm}"`);
+  await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 51; e.dispatchEvent(new Event('input')); }); await sleep(100);
+  const odd = await page.evaluate(() => ({ bpm: svRun.clock.bpm, spt: svRun.clock.secondsPerTick() }));
+  row(odd.bpm === 25.5 && Math.abs(odd.spt - 60 / 25.5 / 2) < 1e-9, 'Strum: Slow at an odd speed (51)', `clock at ${odd.bpm}, ${(odd.spt * 1000).toFixed(1)} ms a step (twice the ${(60 / 51 / 2 * 1000).toFixed(1)} ms at 51)`);
+  await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 70; e.dispatchEvent(new Event('input')); }); await sleep(100);
+  await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();
+  row(r && r.bpm === 70, 'Strum: Slow off', 'clock at ' + (r && r.bpm));
+  const g0 = await pic('#svp-4 canvas'); await page.tap('#svp-4 .sv-views .chip[data-v="mirror"]'); await sleep(250);
+  let set = await page.evaluate(() => LGStrumVis.settings()); const g1 = await pic('#svp-4 canvas');
+  row(set.view === 'mirror' && g0 !== g1, 'Strum: Mirror', `setting ${set.view}, picture redrawn ${g0 !== g1}`);
+  await page.tap('#svp-4 .sv-hands .chip[data-v="L"]'); await sleep(150); set = await page.evaluate(() => LGStrumVis.settings());
+  row(set.hand === 'L', 'Strum: Left-handed', 'setting ' + set.hand);
+  await page.tap('#svp-4 .sv-hands .chip[data-v="R"]'); await page.tap('#svp-4 .sv-views .chip[data-v="me"]'); await sleep(150); set = await page.evaluate(() => LGStrumVis.settings());
+  row(set.hand === 'R' && set.view === 'me', 'Strum: Right-handed and My view', `${set.hand}, ${set.view}`);
+  await sleep(600); await page.tap('#patbtn-4'); await sleep(250); r = await run(); const log1 = await logged('playalong');
+  row(!r && log1 === log0 + 1, 'Strum: Stop logs the time as practice', `running ${!!r}, practice entries ${log0} -> ${log1}`);
+  // Step through the whole Percussive Strum (D - x U D - x U): each tap lights its step and sounds
+  // only when the step strums (a muted x too); the pick swings in, through the strings, and rests past them
+  await page.tap('#patbtn-5'); await sleep(300); await page.tap('#patbtn-5'); await sleep(200);
+  const per = await page.evaluate(() => { window.__chk = 0; const c = window.chuck; window.chuck = function (...a) { window.__chk++; return c.apply(this, a); }; return PATTERNS[5].steps; }); const taps = [];
+  for (let n = 0; n < 8; n++) {
+    const s0 = await page.evaluate(() => window.__ct.sounds + window.__chk);   // a muted chk is a noise buffer, counted through chuck()
+    await page.tap('#svp-5 .sv-step'); await sleep(40); const a = await pic('#svp-5 canvas'); await sleep(80); const b = await pic('#svp-5 canvas');
+    await sleep(160); const lit = await page.evaluate(() => [...document.querySelectorAll('.beat.hit[data-p="5"]')].map(x => x.dataset.i).join());
+    await sleep(900); const rest = await page.evaluate(() => ({ playing: svView.playing, rest: svView.rest })); const s1 = await page.evaluate(() => window.__ct.sounds + window.__chk);
+    const want = per[n] !== '-';
+    taps.push({ ok: lit === String(n) && (s1 > s0) === want && a !== b && !rest.playing && rest.rest === n + 0.5, txt: `${n + 1}:${per[n]} ${s1 > s0 ? 'sound' : 'silent'}${a !== b ? ', swings' : ', still'}, rests at ${rest.rest}` });
+  }
+  row(taps.every(x => x.ok), 'Strum: Step, one step per tap through a whole pattern', taps.map(x => x.txt).join('; '));
+  // Rock Drive (D D U D D D U D) strums the same way twice in a row: each Step still swings in from the
+  // incoming side and rests past the strings, and two quick taps both swing through, in order
+  await page.tap('#patbtn-2'); await sleep(300); await page.tap('#patbtn-2'); await sleep(200);
+  const ys = [];
+  for (let n = 0; n < 3; n++) { await page.tap('#svp-2 .sv-step'); await sleep(1300); ys.push(await page.evaluate(() => { svView.trace = []; svView.redraw(); const f = svView.trace.pop(); svView.trace = null; return { y: f[2], solo: svView.solo }; })); }
+  await page.evaluate(() => { svView.trace = []; });
+  await page.tap('#svp-2 .sv-step'); await sleep(30); await page.tap('#svp-2 .sv-step'); await sleep(1800);
+  const dbl = await page.evaluate(() => { const tr = svView.trace; svView.trace = null;
+    const steps = new Set(tr.filter(f => f[1] !== null).map(f => Math.round(f[1]))); return { frames: tr.length, swung: [...steps].sort((a, b) => a - b), rest: svView.rest }; });
+  row(ys[0].y > 0.9 && ys[1].y > 0.9 && ys[2].y < -0.9 && dbl.swung.includes(3) && dbl.swung.includes(4) && dbl.rest === 4.5, 'Strum: Step on a same-way pair (Rock Drive), and two quick taps',
+    `after D, D, U the pick rests at ${ys.map(f => f.y.toFixed(2)).join(', ')} (1 = past the high e, -1 = past the low E); two quick taps swung through steps ${dbl.swung.join(', ')} and rested at ${dbl.rest}`);
+  // Step strokes still queued are silenced by Play (they have their own output), and their lights cancelled
+  for (let k = 0; k < 3; k++) await page.tap('#svp-2 .sv-step');   // the Rock Drive panel, open from the check above
+  await page.tap('#patbtn-2'); await sleep(50);
+  const cut = await page.evaluate(() => ({ out: svStepOut === null, timers: svStepTimers.length, queued: svView ? svView.shots.length : -1, running: !!svRun }));
+  row(cut.out && cut.timers === 0 && cut.queued === 0 && cut.running, 'Strum: Play silences Step strokes still queued', `Step output closed ${cut.out}, light timers ${cut.timers}, strokes queued ${cut.queued}, pattern playing ${cut.running}`);
+  await page.tap('#patbtn-2'); await sleep(150);
+  await page.tap('#patbtn-0'); await sleep(400); r = await run(); const other = await page.evaluate(() => [!document.getElementById('svp-0').hidden, document.getElementById('svp-4').hidden]);
+  row(r && r.idx === 0 && other[0] && other[1], 'Strum: Play on another pattern moves the picture there', `playing pattern ${r && r.idx}, its panel shown ${other[0]}, the old one closed ${other[1]}`);
+  await page.evaluate(() => seqStop()); await sleep(100);
+
+  // whatever stopped the old pattern player still stops it, and each run logs once
+  const stops = [];
+  for (const [what, act] of [['a song\'s Play', "document.querySelector('#songList .play') ? 0 : 0; switchTab('songs'); document.querySelector('#songList .play').click()"],
+                             ['the metronome\'s Play', "openMetronome(); document.getElementById('mPlay').click()"],
+                             ['play-along\'s Play', "openPlayAlong(encodeURIComponent(songKey(SONGS[0]))); paPlay()"]]) {
+    await page.evaluate(() => { switchTab('strum'); }); await sleep(150);
+    const before = await logged('playalong');
+    await page.evaluate(() => togglePattern(2)); await sleep(1300);
+    await page.evaluate(a => eval(a), act); await sleep(300);
+    const after = await page.evaluate(() => ({ run: !!svRun, lit: document.querySelectorAll('.beat.hit[data-p="2"]').length }));
+    stops.push({ ok: !after.run && after.lit === 0 && (await logged('playalong')) >= before + 1, txt: `${what}: pattern ${after.run ? 'still playing' : 'stopped'}` });
+    await page.evaluate(() => { seqStop(); if (typeof closeMetronome === 'function') closeMetronome(); if (typeof closePlayAlong === 'function') closePlayAlong(); document.querySelectorAll('.play.playing').forEach(b => b.click()); }); await sleep(150);
+  }
+  row(stops.every(x => x.ok), 'Strum: a song, the metronome and play-along each stop a playing pattern', stops.map(x => x.txt).join('; '));
+
+  // the view and hand are saved on the device (this test starts each load with empty storage, so it
+  // reads what was saved and that the picture's own reader takes it back)
+  const kept = await page.evaluate(() => { LGStrumVis.set('view', 'mirror'); LGStrumVis.set('hand', 'L'); const saved = localStorage.getItem('lg_strumvis');
+    LGStrumVis.set('view', 'me'); LGStrumVis.set('hand', 'R'); return saved; });
+  let keptObj = {}; try { keptObj = JSON.parse(kept); } catch (e) {}
+  row(keptObj.view === 'mirror' && keptObj.hand === 'L', 'Strum picture: Mirror and Left-handed saved on the device', 'saved ' + kept);
+
+  // play-along: the small picture under the chord boxes, in time with the song's own pattern
+  const k = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
+  const pl0 = await logged('playalong');
+  await page.evaluate(k => openPlayAlong(k), k); await sleep(300);
+  await page.tap('#paGo'); await sleep(3600);
+  const pa1 = await page.evaluate(() => ({ on: !!(pa.sv && pa.sv.playing), pos: pa.sv ? pa.sv.pos() : null, w: document.getElementById('paSv').clientWidth }));
+  const pf1 = await pic('#paSv'); await sleep(170); const pf2 = await pic('#paSv');
+  row(pa1.on && pa1.pos !== null && pa1.w > 0 && pf1 !== pf2, 'Play-along: strum picture moves with the song', `drawing ${pa1.on}, step ${pa1.pos === null ? 'none' : pa1.pos.toFixed(2)}, picture moved ${pf1 !== pf2}`);
+  await page.tap('#paGo'); await sleep(200); const pl1 = await logged('playalong');
+  await page.evaluate(() => closePlayAlong()); await sleep(100); const pl2 = await logged('playalong');
+  row(pl1 === pl0 + 1 && pl2 === pl1, 'Play-along: Stop logs the time as practice, closing adds nothing', `practice entries ${pl0} -> ${pl1}, after closing ${pl2}`);
+  // closing while it plays counts the time played, once (the player practised; many close without Stop)
+  await page.evaluate(k => openPlayAlong(k), k); await sleep(200); await page.tap('#paGo'); await sleep(1500);
+  await page.evaluate(() => closePlayAlong()); await sleep(150); const pl3 = await logged('playalong');
+  row(pl3 === pl2 + 1, 'Play-along: closing while it plays logs the time once', `practice entries ${pl2} -> ${pl3}`);
+
+  // metronome: the picture shows only with a strum chosen
+  const m0 = await logged('metronome');
+  await page.evaluate(() => openMetronome()); await sleep(200);
+  await page.tap('#mStrum button[data-p=""]'); await sleep(100);
+  const hid = await page.evaluate(() => document.getElementById('mSv').hidden);
+  await page.tap('#mStrum button[data-p="Folk"]'); await sleep(100);
+  const vis = await page.evaluate(() => { const c = document.getElementById('mSv'); if (c.hidden || !c.clientWidth) return false; c.scrollIntoView({ block: 'end' }); const r = c.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; });
+  row(hid && vis, 'Metronome: strum picture only with a strum on', `hidden with clicks only ${hid}, shown with Folk Roll and scrolled fully into view ${vis}`);
+  await page.tap('#mPlay'); await sleep(1200); const mf1 = await pic('#mSv'); await sleep(170); const mf2 = await pic('#mSv');
+  row(mf1 && mf1 !== mf2, 'Metronome: strum picture moves while it plays', 'picture moved ' + (mf1 !== mf2));
+  await page.tap('#mPlay'); await sleep(200); const m1 = await logged('metronome');
+  await page.evaluate(() => closeMetronome()); await sleep(100); const m2 = await logged('metronome');
+  row(m1 === m0 + 1 && m2 === m1, 'Metronome: Stop logs the time as practice, closing adds nothing', `practice entries ${m0} -> ${m1}, after closing ${m2}`);
+} catch (e) { row(false, 'Strum picture checks', String(e.message || e).split('\n')[0]); }
+// ---------- 4. the Lean Guitarist Club lock (FC) ----------
+// The club states sit behind sign-in, so the walk above sees only the signed-out card. Here the test
+// plays a signed-in player in the page (sbUser and accessOk set in the browser, no real session) and
+// answers the app's read of its own access row itself, so no account is needed and nothing is written.
+try {
+  const p = page;
+  await fresh(p);
+  let clubDelay = 0; // ms the test holds the access read back, to play a slow connection
+  let clubRow = null; // what the access row read answers: an object, 'nocolumn' (42703), or null (no club)
+  await p.route(/\/rest\/v1\/access\?.*club_until/, async route => {
+    if (clubDelay) await sleep(clubDelay);
+    if (clubRow === 'nocolumn') return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '42703', message: 'column access.club_until does not exist' }) });
+    const r = { club_until: null, club_status: null, ...(clubRow || {}) };
+    const one = /vnd\.pgrst\.object/.test(route.request().headers()['accept'] || '');
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? r : [r]) });
+  });
+  // no real navigation to the club page from these checks: the link's own handler still runs
+  await p.evaluate(() => document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#fcJoin')) e.preventDefault(); }, true));
+  const home = () => p.evaluate(() => { const c = document.querySelector('#t-home .fc-card'); return c ? c.innerText.replace(/\s+/g, ' ').trim() : ''; });
+  const PRICE = '$1 for 7 days, then $19 a month. Cancel any time. Included while your membership is active. Charged in US dollars.';
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  const back = () => p.evaluate(() => { lastPull = Date.now(); plLastPull = Date.now(); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); renderHome(); });
+
+  // The join link is one setting, LGClub.JOIN_URL. While it is null (no live club page yet) the card
+  // shows the price and "Opening soon" with nothing that leads to the club page
+  const noJoin = () => p.evaluate(() => [...document.querySelectorAll('#t-home .fc-card button, #t-home .fc-card a, #fcAcct button, #fcJoin')].filter(e => /Join/.test(e.innerText) || e.id === 'fcJoin').length);
+  const url0 = await p.evaluate(() => LGClub.JOIN_URL);
+  let h0 = await home();
+  if (url0 === null) {
+    row(h0.includes('Opening soon') && h0.includes(PRICE) && (await noJoin()) === 0, 'Club: join link not set yet, card says "Opening soon" with nothing to tap', h0.slice(0, 120));
+    clubRow = null; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+    h0 = await home(); const n0 = await noJoin(); await p.evaluate(() => { closeSignin(); sbUser = null; accessOk = false; renderHome(); });
+    row(h0.includes('Opening soon') && n0 === 0, 'Club: join link not set yet, signed in: Home and account screen offer no Join', h0.slice(0, 80));
+  } else row(true, 'Club: join link set', url0);
+  await p.evaluate(() => { LGClub.JOIN_URL = 'https://offers.leanguitarist.com/club/'; renderHome(); });
+  let h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && h.includes(PRICE) && h.includes('Already a member? Sign in') && !/US\$/.test(h), 'Club: signed out, Home shows the club card', h.slice(0, 120));
+  await p.tap('#t-home .fc-card .fc-btn'); await sleep(300);
+  const sheet = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none', href: a && a.href, target: a && a.target, text: document.getElementById('siBody').innerText }; });
+  row(sheet.shown && sheet.href === 'https://offers.leanguitarist.com/club/' && sheet.target === '_blank' && sheet.text.includes(PRICE), 'Club: card opens the club sheet', `sheet ${sheet.shown ? 'open' : 'closed'}, Join goes to ${sheet.href} (${sheet.target})`);
+  await p.tap('#fcJoin'); await sleep(300);
+  const went = await p.evaluate(() => ({ at: ((() => { try { return JSON.parse(localStorage.getItem('lg_club_checkout')); } catch (_) { return null; } })() || {}).at || 0, shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none' }));
+  row(went.at > 0 && !went.shown, 'Club: Join for $1 notes the trip to the club page and closes the sheet', `noted ${went.at ? 'yes' : 'no'}, sheet ${went.shown ? 'still open' : 'closed'}`);
+  await p.evaluate(() => localStorage.removeItem('lg_club_checkout'));
+
+  clubRow = null; await signIn(); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !h.includes('Already a member'), 'Club: signed in, not in the club (Core Chord Formula or founding buyer)', h.slice(0, 80));
+  await p.evaluate(() => showSignin('account')); await sleep(200);
+  let acct = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/not in the Lean Guitarist Club/.test(acct) && /Join the Lean Guitarist Club/.test(acct), 'Club: account screen, not in the club', acct.replace(/\s+/g, ' ').slice(0, 90));
+  await p.evaluate(() => closeSignin());
+
+  clubRow = 'nocolumn'; await signIn(); h = await home();
+  row(h.includes('Join the Lean Guitarist Club'), 'Club: club columns missing on access (42703) means not in the club', h.slice(0, 60));
+
+  clubRow = { club_until: iso(5 * 864e5), club_status: 'trial' }; await signIn(); h = await home();
+  const inClub = await p.evaluate(() => LGClub.isMember());
+  row(inClub && h.includes("You're in the Lean Guitarist Club") && /7-day trial, open until \d+ \w+ 20\d\d/.test(h), 'Club: club member (trial) sees the club open', h.slice(0, 110));
+  await p.evaluate(() => showSignin('account')); await sleep(200);
+  acct = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/open until \d+ \w+ 20\d\d/.test(acct) && !/Join/.test(acct), 'Club: account screen shows the club and its end date', acct.replace(/\s+/g, ' ').slice(0, 90));
+  await p.evaluate(() => closeSignin());
+  for (const [st, want] of [['active', /active, open until/], ['cancelled', /cancelled\. Your membership stays open until/], ['past_due', /didn't go through/]]) {
+    clubRow = { club_until: iso(3 * 864e5), club_status: st }; await signIn(); h = await home();
+    row(want.test(h), `Club: ${st} member wording`, h.replace(/^.*?Club /, '').slice(0, 100));
+  }
+
+  clubRow = { club_until: iso(5 * 864e5), club_status: 'active' }; await signIn();
+  clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await back(); await sleep(800); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !(await p.evaluate(() => LGClub.isMember())), 'Club: club_until passed, locked again on return to the app', h.slice(0, 60));
+
+  clubRow = { club_until: iso(2500), club_status: 'active' }; await signIn(); const was = await p.evaluate(() => LGClub.isMember());
+  await sleep(3500); h = await home();
+  row(was && h.includes('Join the Lean Guitarist Club'), 'Club: club_until passes while the app stays open, locks on the dot', `member ${was} -> card: ${h.slice(0, 40)}`);
+
+  clubRow = null; await signIn();
+  await p.evaluate(() => { LGClub.cfg.pollMs = 400; LGClub.cfg.pollForMs = 2500; localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })); });
+  await back(); await sleep(300); h = await home();
+  const waitTxt = h;
+  clubRow = { club_until: iso(7 * 864e5), club_status: 'trial' }; await sleep(1200); h = await home();
+  row(/on its way/.test(waitTxt) && /checking every 20 seconds/i.test(waitTxt) && h.includes("You're in the Lean Guitarist Club"), 'Club: back from the club page, "on its way", then open when access arrives', `${waitTxt.slice(0, 60)} -> ${h.slice(0, 50)}`);
+  clubRow = null; await signIn(); await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' }))); await back(); await sleep(3500); h = await home();
+  row(/up to 30 minutes/.test(h), 'Club: still not there after the checks, "it can take up to 30 minutes"', h.slice(0, 110));
+  await p.tap('#t-home .fc-wait .fc-btn'); await sleep(400);
+  const t = await p.evaluate(() => document.getElementById('toast').textContent);
+  row(/30 minutes|in the club/.test(t), 'Club: Check again', `says "${t}"`);
+
+  // (outside check round 1) the waiting card never sticks: another player signing in on the phone, or a trip
+  // older than 30 minutes, brings the Join card back
+  await p.evaluate(async () => { sbUser = { id: 'click-test-user-2', email: 'click-test-2@example.com' }; accessOk = true; await LGClub.onReturn(); await new Promise(r => setTimeout(r, 300)); renderHome(); });
+  h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h), 'Club: another player signs in on the phone: no waiting card, Join shows', h.slice(0, 70));
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 31 * 60000, user: 'click-test-user' })));
+  await back(); await sleep(600); h = await home();
+  const tripGone = await p.evaluate(() => localStorage.getItem('lg_club_checkout'));
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !tripGone, 'Club: a trip to the club page over 30 minutes ago: Join shows, trip cleared', h.slice(0, 70));
+  // (outside check round 3) the club sheet open while access arrives turns into "You're in the club"
+  clubRow = null; await signIn(); await p.evaluate(() => openClub()); await sleep(200);
+  const sh0 = await p.evaluate(() => !!document.getElementById('fcJoin'));
+  clubRow = { club_until: iso(7 * 864e5), club_status: 'trial' }; await p.evaluate(() => LGClub.refresh()); await sleep(300);
+  const sh1 = await p.evaluate(() => ({ join: !!document.getElementById('fcJoin'), text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }));
+  await p.evaluate(() => closeSignin());
+  row(sh0 && !sh1.join && /You're in the club/.test(sh1.text), 'Club: the club sheet open when access arrives redraws to "You\'re in the club"', sh1.text.slice(0, 80));
+  // (outside check round 2) the waiting card ends 30 minutes after the trip even while the app stays open
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now() - 30 * 60000 + 2000, user: 'click-test-user' })));
+  await back(); await sleep(500); const hw = await home(); await sleep(2500); h = await home();
+  row(/on its way/.test(hw) && h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h), 'Club: the waiting card ends when its 30 minutes are up, app still open', `${hw.slice(20, 50)} -> ${h.slice(20, 50)}`);
+  // (round 2) a slow read for player A that lands after player B signed in does not give B A's waiting card
+  clubRow = null; await signIn();
+  await p.evaluate(() => localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })));
+  clubDelay = 1500;
+  await p.evaluate(() => { lastPull = Date.now(); plLastPull = Date.now(); LGClub.onReturn(); sbUser = { id: 'click-test-user-2', email: 'click-test-2@example.com' }; accessOk = true; });
+  await sleep(2500); clubDelay = 0; await p.evaluate(() => renderHome()); h = await home();
+  row(h.includes('Join the Lean Guitarist Club') && !/on its way/.test(h) && !(await p.evaluate(() => LGClub.waiting())), "Club: A's slow read lands after B signed in: B sees Join, not A's waiting card", h.slice(20, 60));
+  clubRow = { club_until: iso(40 * 864e5), club_status: 'active' }; await signIn(); h = await home();
+  row(h.includes("You're in the Lean Guitarist Club"), 'Club: membership 40 days ahead (past the browser timer limit) shows open', h.slice(0, 80));
+  await p.evaluate(() => { sbUser = null; accessOk = false; renderHome(); }); h = await home();
+  row(h.includes('Already a member? Sign in') && !(await p.evaluate(() => LGClub.isMember())), 'Club: signed out again, the card asks to sign in or join', h.slice(0, 60));
+  await p.unroute(/\/rest\/v1\/access\?.*club_until/);
+} catch (e) { row(false, 'Club checks', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty');

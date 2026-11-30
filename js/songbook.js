@@ -23,7 +23,7 @@ function playChordName(name){ ensureAudio(); const t=ctx.currentTime; chordNoteF
 function renderSongbook(){
   const el=document.getElementById("sbList"); if(!el) return;
   let h='<div class="sbsectlbl">Ready to play (public domain)</div>';
-  SB_SONGS.forEach((s,i)=>{ h+='<button class="sbcard" onclick="openPD('+i+')"><div><div class="t">'+esc(s.title)+'</div><div class="a">'+esc(s.author||"")+'</div></div><span class="k">'+esc(s.key||"")+'</span></button>'; });
+  SB_SONGS.forEach((s,i)=>{ h+='<button class="sbcard" onclick="openPD('+i+')"><div><div class="t">'+esc(s.title)+'</div><div class="a">'+esc(s.author||"")+'</div></div><span class="k">'+esc(s.key||"")+((typeof smTuneFor==="function"&&smTuneFor(s.title))?'<span class="tunetag">&#9835; Tune</span>':'')+'</span></button>'; });
   el.innerHTML=h;
 }
 function openPD(i){ openSheet("pd",i); }
@@ -52,6 +52,7 @@ function renderSheet(){
       +'<span class="tool">Size <button onclick="sbFont(-1)">&#8722;</button><button onclick="sbFont(1)">+</button></span>'
       +'<button class="tool" id="sbScroll" onclick="sbScrollToggle()">&#9654; Auto-scroll</button>'+del
     +'</div>'
+    +((sbState.kind==="pd"&&typeof smTuneFor==="function"&&smTuneFor(s.title))?'<button class="btn sbtunebtn" onclick="openTuneAlong('+sbState.idx+')">&#9654; Play along with the tune</button>':'')
     +'<div class="sheettools"><a class="lyriclink" href="'+ug+'" target="_blank" rel="noopener">More versions &#8599;</a> <a class="lyriclink" href="'+yt+'" target="_blank" rel="noopener">YouTube &#8599;</a></div>'
     +'</div>'
     +'<div id="sbCapoBanner"></div>'

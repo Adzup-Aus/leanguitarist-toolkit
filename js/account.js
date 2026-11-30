@@ -143,6 +143,7 @@ function startSession(user){
     renderAcctBtn();
     if(typeof rmFlushPractice==="function") rmFlushPractice(); /* F2: a practice time saved while offline */
     if(typeof plSync==="function") plSync(); /* F3: the practice log */
+    if(typeof LGClub!=="undefined") LGClub.onReturn(); /* FC: club_until and club_status */
     return {status:"ok",email,before};
   })();
   sessionRun=run;
@@ -180,6 +181,7 @@ function initSupabase(){
     }});
   }catch(e){ console.error("[auth] createClient failed",e); opsErr("sign-in: create client",e); sb=null; renderAcctBtn();
     document.documentElement.classList.remove("lg-pregate"); return; } /* no sign-in: the app stays open */
+  window.lgSignInStarted=true; /* the head's 15 s check (index.html) reads this */
   renderAcctBtn();
   /* No stored session: show the gate now rather than waiting for INITIAL_SESSION, so
      the app is never usable signed out while sign-in starts up. A stored session waits
@@ -395,6 +397,7 @@ function showSignin(screen,info){
     h='<div class="k">Signed in</div>'+
       '<h2 class="gateh" id="siTitle">Your progress is saved</h2>'+
       '<p class="gatep">Signed in as <b>'+esc(String((sbUser&&sbUser.email)||""))+'</b>. Your practice tracker, campfire checklist, setlist and own songs save to your account and show on every device you sign in on.</p>'+
+      (typeof clubLine==="function"?'<div class="fc-acct" id="fcAcct"><b>Lean Guitarist Club</b><span>'+esc(clubLine())+'</span>'+(LGClub.isMember()||!LGClub.JOIN_URL?'':siBtn("Join the Lean Guitarist Club","openClub()","ghost"))+'</div>':'')+
       siBtn("Back to the app","closeSignin()")+
       siBtn("Practice reminder by email","openReminders()","ghost")+
       siBtn("Sign out","signOut()","ghost");
