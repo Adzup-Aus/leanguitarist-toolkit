@@ -139,9 +139,12 @@ async function makeWorker({ sw = false, signedIn = true } = {}) {
     const t = m.text(); const u = (m.location() && m.location().url) || '';
     if (t.includes(MARK)) return;
     if (m.type() === 'error' && u.startsWith(origin) && !/^Failed to load resource/.test(t)) errs.push('console error: ' + t.slice(0, 200));
-    if (m.type() === 'warning' && /^\[LG ops\] error/.test(t) && !/sign-in: (verify|check) code/.test(t)) errs.push('app error log: ' + t.slice(0, 200));
+    // an entry in the app's own error log names the last control used on this page and the last request
+    // that failed on it, so an error between controls can be traced
+    if (m.type() === 'warning' && /^\[LG ops\] error/.test(t) && !/sign-in: (verify|check) code/.test(t)) errs.push('app error log: ' + t.slice(0, 200) + ` (after "${page.__last || 'the page load'}"${page.__lastFailed ? '; last failed request: ' + page.__lastFailed : ''})`);
   });
   page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u) && !(r.request().resourceType() === 'document' && r.request().frame() === page.mainFrame())) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
+  page.on('requestfailed', r => { page.__lastFailed = `${r.method()} ${r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 120)}: ${(r.failure() || {}).errorText || '?'} (after "${page.__last || 'the page load'}")`; });
   page.on('dialog', d => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
   page.__errs = errs; page.__ctx = ctx; page.__signedIn = signedIn;
   return page;
@@ -308,7 +311,7 @@ async function tryControl(p, scr, sname, c) {
   const f = await locate(p, { key: c.key, n: c.n });
   if (!f) throw new Error('control not found after a reload');
   await f.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100);
-  const e0 = p.__errs.length; p.__dialog = '';
+  const e0 = p.__errs.length; p.__dialog = ''; p.__last = sname + ': ' + (c.label || c.tag) + (c.of > 1 ? ` (${c.n + 1} of ${c.of})` : '');
   const a = await snap(p); const sa = await state(p);
   // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once
   try { await use(f.c, f.loc); } catch (e) { if (!/Timeout|detached/.test(String(e))) throw e; const f2 = await locate(p, { key: c.key, n: c.n }); if (!f2) throw e; await use(f2.c, f2.loc); }
