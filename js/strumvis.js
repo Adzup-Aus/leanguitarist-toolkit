@@ -1,10 +1,13 @@
-/* The strum picture: six strings seen from above and a pick that keeps swinging like a
-   strumming hand: down through the strings on a down strum, up on an up strum, and lifted
-   over them when the hand comes back without strumming. It brushes the strings (and they
-   shake) only when the pattern strums; on a missed strum it passes over them, faded,
-   with "Miss: keep moving"; a muted strum ("x") gives a short "chk". A row of the 8
-   steps with "1 & 2 & 3 & 4 &" lights the current one. Cliff chose this picture on
-   30 Nov 2026 (idea 3 with Slow and Step, https://claude.ai/artifact/51iP2P71rjzAiuE65vjNLY).
+/* The strum picture: a pick that keeps swinging like a strumming hand, seen two ways at once.
+   From above (six strings, low E on top): the strings light red one by one as the pick strums
+   through them and shake; when the pick passes without touching (a miss, or the hand coming back
+   between two strums the same way) it turns white, grows and casts a shadow, lifted off them.
+   From the side (the guitar's top an edge, the strings a column of dots): a strum goes through
+   the dots, a stroke in the air loops out away from them, with a trail. A muted strum ("x") gives
+   a short "chk". A row of the 8 steps with "1 & 2 & 3 & 4 &" lights the current one. Cliff chose
+   the swinging pick on 30 Nov 2026 (idea 3 with Slow and Step,
+   https://claude.ai/artifact/51iP2P71rjzAiuE65vjNLY) and the two views the same day (option C,
+   https://claude.ai/artifact/CS3zWA1ohaurEB86ApzLys).
 
    It draws only; the caller makes the sound. The picture follows the same clock as the
    sound: for every step the caller books, it calls view.mark(time, step, secondsPerStep)
@@ -25,7 +28,7 @@
   const KEY = "lg_strumvis";
   const COUNT = ["1","&","2","&","3","&","4","&"];
   const C = { red:"#d30e0f", blue:"#003c98", ink:"#141414", muted:"#6b6258", line:"#e3ddd6", soft:"#fbf9f6",
-              ghost:"#b9ada0", wood:"#e9d3ad", hole:"#3a2a1c", neck:"#8a5a35", fret:"#cdb38a", string:"#9b8f80", mute:"#7d746a" };
+              ghost:"#b9ada0", air:"#5b7088", wood:"#e9d3ad", wood2:"#c9a777", hole:"#3a2a1c", neck:"#8a5a35", fret:"#cdb38a", string:"#9b8f80", mute:"#7d746a" };
   const views = new Set();
   let cfg = read();
   function read(){
@@ -60,7 +63,7 @@
      strum down on an "and" or up on a beat), else the hand's natural one (a miss, a muted chk) */
   const dirOf = (src, n) => { const d = at(src, n); return d === "D" || d === "U" ? d : handDir(Math.floor(n)); };
   const hits = d => d === "D" || d === "U" || d === "x";
-  const label = d => d === "D" ? "Down" : d === "U" ? "Up" : d === "x" ? "Chk (muted)" : "Miss: keep moving";
+  const label = d => d === "D" ? "Down" : d === "U" ? "Up" : d === "x" ? "Chk (muted)" : "Miss: in the air";
   const modL = (n, L) => ((Math.floor(n) % L) + L) % L;
   /* what step n (counted from the start) plays: src is the pattern (8 steps, or 6 for 3 beats
      a bar), or a function of n when the caller said what a booked step really plays */
@@ -86,6 +89,54 @@
     const s0 = dirOf(src, n) === "D" ? 1 : -1, a = Math.PI * Math.max(-0.5, Math.min(0.5, pp - n));
     return { y: s0 * Math.sin(a), down: s0 > 0, i: n, touch: hits(at(src, n)) && Math.abs(pp - n) < 0.3 };
   }
+  /* every place near pp where the pick crosses the strings, and whether it touches them there: each
+     step (a strum touches, a miss passes in the air), and the half-way crossing between two strokes
+     the same way, which is always in the air (the hand coming back without strumming) */
+  function crossings(src, pp){
+    const out = [], k0 = Math.floor(pp);
+    for (let k = k0 - 1; k <= k0 + 2; k++) { out.push({ at: k, touch: hits(at(src, k)) }); if (dirOf(src, k) === dirOf(src, k + 1)) out.push({ at: k + 0.5, touch: false }); }
+    return out;
+  }
+  /* how far out from the guitar the pick is: 0 against the strings, 1 out in the air. It is against
+     them only while it is actually across them on a strum or chk: from the first string to the last
+     (`band` is how far the outer strings are from the middle one, as a share of the swing, 0.85 if
+     not given). Everywhere else it is in the air: beyond the strings between two strums, on a miss,
+     on the half-way return between two strokes the same way, and resting after a Step. Near each
+     touching crossing c the swing is half a sine over the segment to the next (or previous)
+     crossing, so the pick is across the strings for e = segment * asin(band) / pi on each side of
+     c; it then lifts smoothly over the next r steps (at most 0.12, and done before half way). */
+  const lift = (x, e, r) => x <= e ? 0 : x >= e + r ? 1 : ((x - e) / r) * ((x - e) / r) * (3 - 2 * (x - e) / r);
+  function depth(src, pp, band){
+    band = band > 0 && band < 1 ? band : 0.85;
+    const cs = crossings(src, pp), as = Math.asin(band) / Math.PI; let d = 1;
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i]; if (!c.touch) continue;
+      const rel = pp - c.at, nb = rel >= 0 ? cs[i + 1] : cs[i - 1]; if (!nb) continue;
+      const segL = Math.abs(nb.at - c.at), e = segL * as, r = Math.max(0.02, Math.min(0.12, segL / 2 - e));
+      d = Math.min(d, lift(Math.abs(rel), e, r));
+    }
+    return d;
+  }
+  /* Step: one half swing through step n (a segment of 1 step), against the strings only while across them */
+  function soloDepth(src, pp, n, band){
+    band = band > 0 && band < 1 ? band : 0.85;
+    if (!hits(at(src, n))) return 1;
+    const e = Math.asin(band) / Math.PI; return lift(Math.abs(pp - n), e, Math.min(0.12, 0.5 - e));
+  }
+  function pickShape(g, x, y, k, rot, fill, outline){
+    g.save(); g.translate(x, y); if (rot) g.rotate(rot);
+    g.beginPath(); g.moveTo(-11*k,-9*k); g.quadraticCurveTo(0,-16*k,11*k,-9*k); g.quadraticCurveTo(9*k,6*k,0,13*k); g.quadraticCurveTo(-9*k,6*k,-11*k,-9*k);
+    g.fillStyle = fill; g.fill(); if (outline) { g.lineWidth = 2; g.strokeStyle = outline; g.stroke(); }
+    g.restore();
+  }
+
+  /* Two pictures side by side, sharing the pick's height (Cliff's pick on 30 Nov 2026, option C of
+     https://claude.ai/artifact/CS3zWA1ohaurEB86ApzLys, after "it's hard to differentiate between
+     which pick movements up or down are touching the string and which ones are not"):
+     - from above: the strings light red one after another as the pick strums through them; when
+       the pick passes in the air it turns white, grows (nearer to you) and casts a shadow;
+     - from the side: the guitar's top is an edge and the six strings a column of dots, so a strum
+       visibly goes through the dots and a stroke in the air visibly loops out away from them. */
   function draw(v){
     const cv = v.canvas, r = window.devicePixelRatio || 1, w = cv.clientWidth;
     if (!w) return;
@@ -97,69 +148,127 @@
     // my view, right-handed: the neck points to my left; the mirror (a teacher facing me) and left-handed each flip it
     const neckLeft = (cfg.view === "me") === (cfg.hand === "R");
 
-    /* the guitar: body, soundhole, the end of the neck, six strings, low E on top */
-    const cy = hS/2, sp = Math.min(20, hS/8.5);
-    g.fillStyle = C.wood; rr(g,0,0,w,hS,10); g.fill();
-    const hx = neckLeft ? w*0.40 : w*0.60;
-    g.fillStyle = C.hole; g.beginPath(); g.arc(hx, cy, hS*0.27, 0, Math.PI*2); g.fill();
-    g.fillStyle = C.neck; g.fillRect(neckLeft ? 0 : w*0.86, cy - sp*3.3, w*0.14, sp*6.6);
-    g.fillStyle = C.fret; g.fillRect(neckLeft ? w*0.14 : w*0.86 - 3, cy - sp*3.3, 3, sp*6.6);
-    let amp = 0, mute = false;
-    if (live && !still()) {
-      for (let b = Math.floor(pp); b >= Math.floor(pp) - 6; b--) {
-        const d = kind(b);
-        if (d === "D" || d === "U") { amp = Math.exp(-(pp - b) * 1.6) * (compact ? 3 : 4.5); break; }
-        if (d === "x") { if (pp - b < 0.6) { amp = Math.max(0, 1.2 - (pp - b) * 2); mute = true; } break; }
-      }
-    }
-    const names = ["E","A","D","G","B","e"];
-    for (let j = 0; j < 6; j++) {
-      const y = cy + (j - 2.5) * sp;
-      g.strokeStyle = mute && amp > 0 ? C.mute : C.string; g.lineWidth = 2.4 - j*0.28; g.beginPath();
-      for (let x = 0; x <= w; x += 4) { const a = amp * Math.sin((x/w)*Math.PI) * Math.sin(x*0.22 + pp*9 + j); if (x === 0) g.moveTo(x, y + a); else g.lineTo(x, y + a); }
-      g.stroke();
-      if (!compact) { g.fillStyle = C.muted; g.font = "700 9px 'Open Sans', sans-serif"; g.textAlign = neckLeft ? "right" : "left";
-        g.fillText(names[j], neckLeft ? w - 4 : 4, y + 3); }
-    }
-
     /* the pick crosses the middle string exactly on each step's time, in that step's direction
-       (dirOf). From one step to the next it swings half a cycle when the direction changes
-       (down, then up), and a whole cycle when it does not (down, then down): then it crosses
-       the strings once more half way, lifted, the way the hand comes back up without strumming. */
+       (dirOf). From one step to the next it swings half a cycle when the direction changes, and a
+       whole cycle when it does not: then it crosses once more half way, out in the air. */
     const solo = v.solo !== null && (live || v.rest !== null);   // a Step stroke, or resting after one
-    const A = Math.min(sp * 4.1, cy - 18), mo = solo ? soloMotion(kind, pp, v.solo) : motion(kind, pp), y = cy + A * mo.y;   // the pick stays inside the picture
-    const x = neckLeft ? hx + w*0.2 : hx - w*0.2;
-    const i = mo.i, d = kind(i), touch = mo.touch;
-    if (v.trace) v.trace.push([heardNow(), live ? pp : null, mo.y]);   // tests: what each drawn frame showed, and when
-    g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,5]); g.lineWidth = 1.5;
-    g.beginPath(); g.moveTo(x, cy - A); g.lineTo(x, cy + A); g.stroke(); g.restore();
-    const goingDown = mo.down;
-    arrow(g, x + (neckLeft ? 28 : -28), y, compact ? 16 : 22, goingDown ? "D" : "U", touch ? (goingDown ? C.ink : C.blue) : C.ghost, touch ? 0.85 : 0.8, !touch);
-    g.save(); g.translate(x, y); g.globalAlpha = touch ? 1 : 0.42; g.fillStyle = touch ? C.red : "#8d8378";
-    const k = compact ? 0.8 : 1;
-    g.beginPath(); g.moveTo(-11*k,-9*k); g.quadraticCurveTo(0,-16*k,11*k,-9*k); g.quadraticCurveTo(9*k,6*k,0,13*k); g.quadraticCurveTo(-9*k,6*k,-11*k,-9*k); g.fill();
-    if (!touch) { g.setLineDash([3,3]); g.strokeStyle = "#5d554c"; g.lineWidth = 1.2; g.stroke(); }
+    const cy = hS/2, sp = compact ? hS/11 : Math.min(20, hS/8.5), A = Math.min(sp * 4.1, cy - 18);
+    const band = Math.min(0.95, (2.5 * sp + 4) / A);   // the outer strings (and a little of the pick), as a share of the swing
+    const mo = solo ? soloMotion(kind, pp, v.solo) : motion(kind, pp);
+    const dp = solo ? soloDepth(kind, pp, v.solo, band) : depth(kind, pp, band), air = dp > 0, py = cy + A * mo.y;
+
+    /* the last stroke that touched the strings, and how long ago (in steps) */
+    let lh = 9, lk = 0, ld = "-";
+    if (live) {
+      if (solo) { if (pp >= v.solo && hits(kind(v.solo))) { lh = pp - v.solo; lk = v.solo; ld = kind(v.solo); } }
+      else for (let b = Math.floor(pp); b >= Math.floor(pp) - 6; b--) { const d = kind(b); if (hits(d)) { lh = pp - b; lk = b; ld = d; break; } }
+    }
+    let amp = 0; const mute = ld === "x";
+    if (lh < 9 && !still()) amp = mute ? (lh < 0.6 ? Math.max(0, 1.2 - lh * 2) : 0) : Math.exp(-lh * 1.6) * (compact ? 3 : 4.5);
+    /* a string lights red at the moment the pick reaches it on a strum (down lights the low E
+       first) and stays lit until the stroke is over: the stroke is the touching crossing c nearest
+       the pick, and the pick reaches string j at rel = segment * asin(its place) / pi */
+    let c = null;
+    if (live && !air) {
+      if (solo) c = hits(kind(v.solo)) ? v.solo : null;
+      else { const n = Math.round(pp); if (hits(kind(n)) && Math.abs(pp - n) < 0.45) c = n; }
+    }
+    const cMute = c !== null && kind(c) === "x", cS = c !== null && dirOf(kind, c) === "D" ? 1 : -1;
+    const seg = out => solo ? 1 : out ? (dirOf(kind, c) === dirOf(kind, c + 1) ? 0.5 : 1) : (dirOf(kind, c - 1) === dirOf(kind, c) ? 0.5 : 1);
+    const lit = j => {
+      if (c === null || cMute) return false;
+      const yn = cS * (j - 2.5) * sp / A, rel = pp - c;
+      return rel >= seg(yn > 0) * Math.asin(Math.max(-1, Math.min(1, yn))) / Math.PI && rel < 0.45;
+    };
+
+    const sideW = Math.round(w * 0.4), topW = w - sideW - 6;
+    const tx = neckLeft ? 0 : sideW + 6, sx0 = neckLeft ? topW + 6 : 0;
+    const names = ["E","A","D","G","B","e"];
+
+    /* from above: body, soundhole, the end of the neck, six strings (low E on top), the pick */
+    g.save(); rr(g, tx, 0, topW, hS, 10); g.clip();
+    g.fillStyle = C.wood; g.fillRect(tx, 0, topW, hS);
+    const hx = tx + (neckLeft ? topW*0.40 : topW*0.60);
+    g.fillStyle = C.hole; g.beginPath(); g.arc(hx, cy, hS*0.27, 0, Math.PI*2); g.fill();
+    g.fillStyle = C.neck; g.fillRect(neckLeft ? tx : tx + topW*0.86, cy - sp*3.3, topW*0.14, sp*6.6);
+    g.fillStyle = C.fret; g.fillRect(neckLeft ? tx + topW*0.14 : tx + topW*0.86 - 3, cy - sp*3.3, 3, sp*6.6);
+    for (let j = 0; j < 6; j++) {
+      const y = cy + (j - 2.5) * sp, on = lit(j);
+      g.strokeStyle = on ? C.red : (mute && amp > 0 ? C.mute : C.string); g.lineWidth = (on ? 3.2 : 2.4) - j*0.28; g.beginPath();
+      for (let x = tx; x <= tx + topW; x += 4) { const a = amp * Math.sin(((x - tx)/topW)*Math.PI) * Math.sin(x*0.22 + pp*9 + j); if (x === tx) g.moveTo(x, y + a); else g.lineTo(x, y + a); }
+      g.stroke();
+      if (!compact) { g.fillStyle = C.muted; g.font = "700 9px 'Open Sans', sans-serif"; g.textAlign = neckLeft ? "right" : "left"; g.fillText(names[j], neckLeft ? tx + topW - 4 : tx + 4, y + 3); }
+    }
+    const px = neckLeft ? hx + topW*0.22 : hx - topW*0.22, k = (compact ? 0.8 : 1) * (1 + 0.45 * dp);
+    if (dp > 0.05) { g.save(); g.globalAlpha = 0.25 * dp; g.fillStyle = "#000"; g.beginPath(); g.ellipse(px + 10*dp, py + 14*dp, 12*k, 7*k, 0, 0, Math.PI*2); g.fill(); g.restore(); }
+    arrow(g, px + (neckLeft ? 1 : -1) * (compact ? 24 : 30), py, compact ? 14 : 20, mo.down ? "D" : "U", air ? C.air : (mo.down ? C.ink : C.blue), 0.85, air);
+    if (air) pickShape(g, px, py, k, 0, "rgba(255,255,255,.75)", C.air); else pickShape(g, px, py, k, 0, C.red, null);
+
+    /* the caption says what the pick is doing now, the same as the pick: red against the strings
+       (the strum's step and its name, a chk too), grey-blue in the air (the step just played and
+       "Miss: in the air", or "In the air" on the way back after a strum), with the way the hand moves */
+    /* the count follows the heard step, like the count row: before the pick reaches the middle
+       string (a stroke coming in, or a Step's lead-in) the caption names the stroke with no count */
+    const pre = live && ((c !== null && pp < c) || (solo && pp < v.solo));
+    const hn = c !== null ? c : solo ? v.solo : !live ? mo.i : Math.floor(pp), hd = kind(hn);
+    const word = air && hits(hd) ? "In the air" : label(hd);
+    const txt = (pre ? "" : COUNT[modL(hn, L)] + "  ") + (mo.down ? "↓ " : "↑ ") + word;
+    g.font = (compact ? "700 11px" : "700 13px") + " 'Open Sans', sans-serif";
+    const tw = g.measureText(txt).width + 16, th = compact ? 19 : 22;
+    let bx = Math.max(tx + 4, Math.min(tx + topW - tw - 4, neckLeft ? tx + topW*0.17 : tx + topW*0.83 - tw));
+    bx = neckLeft ? Math.max(tx + 4, Math.min(bx, px - 16*k - 6 - tw)) : Math.min(tx + topW - tw - 4, Math.max(bx, px + 16*k + 6));   // clear of the pick where there is room
+    g.fillStyle = air ? C.air : C.red; rr(g, bx, 6, tw, th, th/2); g.fill();
+    g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(txt, bx + 8, compact ? 20 : 22);
     g.restore();
 
-    /* what was just heard, in words: the same step the count row lights (the pick's look
-       above is set by the step it is nearest, so it fades as it swings into a miss) */
-    const hn = solo ? v.solo : live ? Math.floor(pp) : i, hd = kind(hn);   // the step just played
-    const txt = COUNT[modL(hn, L)] + "  " + label(hd);
-    g.font = (compact ? "700 11px" : "700 13px") + " 'Open Sans', sans-serif";
-    const tw = g.measureText(txt).width + 16, bx = neckLeft ? w*0.17 : w*0.83 - tw;
-    g.fillStyle = "rgba(255,255,255,.88)"; rr(g, bx, 6, tw, compact ? 19 : 22, 8); g.fill();
-    g.fillStyle = hits(hd) ? C.ink : C.muted; g.textAlign = "left"; g.fillText(txt, bx + 8, compact ? 20 : 22);
+    /* from the side: the guitar's top as an edge facing the other picture, the strings as dots,
+       the pick moving along them and out into the air, with a fading trail of where it has been */
+    const od = neckLeft ? 1 : -1, strip = Math.max(12, sideW * 0.14);
+    const face = neckLeft ? sx0 + strip : sx0 + sideW - strip, dx = face + od * (compact ? 12 : 16);
+    const out = Math.max(20, Math.min(sideW - strip - (compact ? 12 : 16) - 34, 70));   // room for the arrow beside the pick
+    const P = (d, y) => [dx + od * out * d, cy + A * y];
+    g.save(); rr(g, sx0, 0, sideW, hS, 10); g.clip();
+    g.fillStyle = "#f6efe4"; g.fillRect(sx0, 0, sideW, hS);
+    g.fillStyle = C.wood2; g.fillRect(neckLeft ? sx0 : face, 0, strip, hS);
+    g.fillStyle = C.wood; g.fillRect(neckLeft ? face - 5 : face, 0, 5, hS);
+    if (!compact) { g.fillStyle = C.muted; g.font = "600 9px 'Open Sans', sans-serif"; g.textAlign = "center"; g.save(); g.translate(neckLeft ? sx0 + strip/2 - 2 : face + strip/2 + 2, cy); g.rotate(-Math.PI/2); g.fillText("GUITAR", 0, 3); g.restore(); }
+    for (let j = 0; j < 6; j++) {
+      const y = cy + (j - 2.5) * sp, on = lit(j);
+      g.fillStyle = on ? C.red : (mute && amp > 0 ? C.mute : C.string); g.beginPath(); g.arc(dx, y, on ? (compact ? 4.5 : 5.5) : (compact ? 3 : 4), 0, Math.PI*2); g.fill();
+    }
+    if (live) {
+      v.trail.push([dp, mo.y]); if (v.trail.length > 26) v.trail.shift();
+      for (let t = 1; t < v.trail.length; t++) { const a0 = v.trail[t-1], b0 = v.trail[t]; if (Math.abs(b0[1] - a0[1]) > 0.6) continue;   // never join across a jump
+        const a = P(...a0), b = P(...b0), al = (t / v.trail.length * 0.5).toFixed(3);
+        g.strokeStyle = b0[0] > 0 ? "rgba(91,112,136," + al + ")" : "rgba(211,14,15," + al + ")"; g.lineWidth = 3; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    } else if (!solo) {   // resting: the whole bar's path, dashed
+      g.save(); g.strokeStyle = "rgba(20,20,20,.18)"; g.setLineDash([3,4]); g.lineWidth = 1.5; g.beginPath();
+      let y0 = null;
+      for (let q = 0; q <= L + 1e-6; q += 0.02) { const y1 = motion(kind, q).y, pt = P(depth(kind, q, band), y1); if (y0 === null || Math.abs(y1 - y0) > 0.6) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); y0 = y1; }   // never join across a jump
+      g.stroke(); g.restore();
+    }
+    const sp0 = P(dp, mo.y);
+    arrow(g, sp0[0] + od * (compact ? 15 : 19), sp0[1], compact ? 12 : 15, mo.down ? "D" : "U", air ? C.air : (mo.down ? C.ink : C.blue), 0.9, air);
+    pickShape(g, sp0[0], sp0[1], compact ? 0.7 : 0.9, od * Math.PI/2, air ? "#fff" : C.red, air ? C.air : null);
+    g.fillStyle = C.muted; g.font = (compact ? "600 8px" : "600 9px") + " 'Open Sans', sans-serif";
+    if (air) { g.textAlign = neckLeft ? "right" : "left"; g.fillText(neckLeft ? "in the air →" : "← in the air", neckLeft ? sx0 + sideW - 6 : sx0 + 6, compact ? 11 : 13); }   // only while it is
+    /* tests: what each drawn frame showed, and when: heard time, step position, swing, depth, the
+       two picks' heights, whether the caption says "in the air", which strings are lit */
+    g.restore();
 
     /* the count row */
     const top = hS + 10, cur = solo ? (live && pp >= v.solo ? modL(v.solo, L) : -1) : live ? modL(pp, L) : -1, x0 = 8 + ((w - 16) - cw * L) / 2;
     for (let n = 0; n < L; n++) {
-      const cx = x0 + cw*n + cw/2, lit = n === cur, s = steps[n];
-      g.fillStyle = lit ? C.red : C.soft; g.strokeStyle = lit ? C.red : C.line; g.lineWidth = 1;
+      const cx = x0 + cw*n + cw/2, lt = n === cur, s = steps[n];
+      g.fillStyle = lt ? C.red : C.soft; g.strokeStyle = lt ? C.red : C.line; g.lineWidth = 1;
       rr(g, cx - cw/2 + 2, top, cw - 4, cw - 4, 7); g.fill(); g.stroke();
-      glyph(g, s, n, cx, top + (cw - 4)/2, cw*0.55, lit);
-      g.fillStyle = lit ? C.red : C.muted; g.font = "600 11px 'Open Sans', sans-serif"; g.textAlign = "center";
+      glyph(g, s, n, cx, top + (cw - 4)/2, cw*0.55, lt);
+      g.fillStyle = lt ? C.red : C.muted; g.font = "600 11px 'Open Sans', sans-serif"; g.textAlign = "center";
       g.fillText(COUNT[n], cx, top + cw + 9);
     }
+    /* tests: what each drawn frame showed, and when: heard time, step position, swing, depth, the
+       two picks' heights, whether it is in the air, which strings are lit, the caption, the lit step */
+    if (v.trace) v.trace.push([heardNow(), live ? pp : null, mo.y, dp, py, sp0[1], air, [0,1,2,3,4,5].map(lit), txt, cur]);
   }
 
   const fit = st => { const a = Array.isArray(st) && st.length ? st.slice(0, 8) : ["D","-","D","U","U","D","U","-"]; return a; };
@@ -167,7 +276,7 @@
     o = o || {};
     const v = {
       canvas, compact: !!o.compact, steps: fit(o.steps),
-      marks: [], shots: [], solo: null, playing: false, oneShot: false, rest: null, raf: 0,
+      marks: [], shots: [], trail: [], solo: null, playing: false, oneShot: false, rest: null, raf: 0,
       /* where the pick is now, in eighth steps; null when nothing is playing */
       pos(){
         if (v.oneShot) return v.shotPos();
@@ -183,8 +292,8 @@
         if (!(spt > 0)) return;
         v.marks.push({ time, step, spt, what: (what === "D" || what === "U" || what === "x" || what === "-") ? what : undefined }); if (v.marks.length > 48) v.marks.shift();
       },
-      start(){ v.marks = []; v.shots = []; v.solo = null; v.playing = true; v.oneShot = false; v.rest = null; loop(); },
-      stop(){ v.playing = false; v.oneShot = false; v.marks = []; v.rest = null; if (v.raf) cancelAnimationFrame(v.raf); v.raf = 0; draw(v); },
+      start(){ v.marks = []; v.shots = []; v.trail = []; v.solo = null; v.playing = true; v.oneShot = false; v.rest = null; loop(); },
+      stop(){ v.playing = false; v.oneShot = false; v.marks = []; v.trail = []; v.rest = null; if (v.raf) cancelAnimationFrame(v.raf); v.raf = 0; draw(v); },
       /* Step: the pick swings in from where it rests (half a step before) in the `lead` seconds
          before the sound at `time`, crosses the strings at `time`, follows through at the
          pattern's speed and comes to rest past the strings, half a step after */
@@ -193,7 +302,7 @@
          the strings, through them at `time`, to rest on the far side. */
       once(time, step, spt, lead){
         lead = lead > 0 ? lead : 0.15;
-        if (!v.oneShot) { v.marks = []; v.shots = []; }
+        if (!v.oneShot) { v.marks = []; v.shots = []; } v.trail = [];
         v.shots.push({ time, step, spt, lead }); v.playing = true; v.oneShot = true; loop();
       },
       shotPos(){
@@ -228,7 +337,7 @@
   function redrawAll(){ views.forEach(v => { if (!v.canvas.isConnected) views.delete(v); else { v.canvas._w = 0; draw(v); } }); }
   window.addEventListener("resize", redrawAll);
   window.LGStrumVis = {
-    create, COUNT, motion,
+    create, COUNT, motion, depth,
     settings(){ return Object.assign({}, cfg); },
     set(key, val){ if (key === "view") cfg.view = val === "mirror" ? "mirror" : "me"; if (key === "hand") cfg.hand = val === "L" ? "L" : "R"; save(); redrawAll(); }
   };
