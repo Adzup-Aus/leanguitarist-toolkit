@@ -312,6 +312,7 @@
   function setAuto(){ st.auto=!st.auto; st.hist=[]; renderInst(); idleHint(); }
 
   function openTuner(){
+    if(typeof gateLocked==="function"&&gateLocked()) return;   // the sign-in gate is up: never open behind it
     if(typeof seqStop==="function") try{seqStop()}catch(e){}
     if(typeof paStop==="function"&&typeof pa!=="undefined"&&pa.playing) try{paStop()}catch(e){}   // F7 play-along: the tuner must not hear it
     const el=build(); st.open=true; st.opener=document.activeElement;
