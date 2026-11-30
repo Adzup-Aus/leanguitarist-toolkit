@@ -18,10 +18,17 @@
 <link rel="stylesheet" href="css/f4.css">
 <link rel="stylesheet" href="css/f5.css">
 <link rel="stylesheet" href="css/f3.css">
+<link rel="stylesheet" href="css/songmap.css">
 <link rel="stylesheet" href="css/strumvis.css">
 <link rel="stylesheet" href="css/fc.css">
 <!-- Pinned: sb_publishable_ keys require supabase-js >= 2.111.0. Do not float this to @2. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
+<!-- Sign-in gate before the first paint: when the sign-in library loaded and no session is
+     stored on this device, the gate card shows and the app behind it is hidden until
+     js/account.js takes over (it removes lg-pregate when the gate closes). Without the
+     library the app stays open, as before. -->
+<style>html.lg-pregate #loginGate{display:flex}html.lg-pregate body>*:not(#loginGate):not(#toast){visibility:hidden}</style>
+<script>(function(){if(!window.supabase||!window.supabase.createClient)return;var has=false;try{var v=JSON.parse(localStorage.getItem("sb-xoyatbnihfnbovnstewu-auth-token")||"null");has=!!(v&&(v.refresh_token||(v.currentSession&&v.currentSession.refresh_token)))}catch(e){has=false}if(has)return;document.documentElement.classList.add("lg-pregate");setTimeout(function(){if(window.lgSignInStarted)return;var b=document.getElementById("siBody");if(b)b.innerHTML='<h2 class="gateh">Sign-in didn\'t load</h2><p class="gatep">Please check your connection and try again.</p><button type="button" class="btn sibtn" onclick="location.reload()">Try again</button>'},15000)})();</script>
 </head>
 <body>
 <header><div class="wrap">
@@ -171,6 +178,8 @@
 <script src="js/metronome.js"></script>
 <script src="js/chordlib.js"></script>
 <script src="js/playalong.js"></script>
+<script src="js/tunes.js"></script>
+<script src="js/songmap.js"></script>
 <script src="js/mic.js"></script>
 <script src="js/tuner.js"></script>
 <script src="js/practice-log.js"></script>
