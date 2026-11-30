@@ -390,6 +390,21 @@ try {
       if ((want !== null && m.down !== want) || m.touch !== (d === 'D' || d === 'U' || d === 'x') || Math.abs(m.y) > 1e-9) bad.push(p.id + ' step ' + (i + 1)); }));
     return { n, bad }; });
   row(dirs.bad.length === 0, 'Strum picture: pick direction on every step of every pattern', dirs.bad.length ? 'wrong on ' + dirs.bad.join(', ') : `${dirs.n} steps: each strum crossed in its own direction, on the middle string, touching only on strums`);
+  // the two views (Cliff, 30 Nov 2026, option C): on a strum the pick is against the strings (depth 0),
+  // on a miss and half way between two strokes the same way it is out in the air (depth 1)
+  const air = await page.evaluate(() => { const bad = []; let n = 0, lifts = 0;
+    PATTERNS.forEach(p => p.steps.forEach((d, i) => { const hit = d === 'D' || d === 'U' || d === 'x', dp = LGStrumVis.depth(p.steps, i); n++;
+      if (Math.abs(dp - (hit ? 0 : 1)) > 1e-9) bad.push(p.id + ' step ' + (i + 1) + ' depth ' + dp.toFixed(2));
+      const m = LGStrumVis.motion(p.steps, i), m2 = LGStrumVis.motion(p.steps, i + 1);
+      if (m.down === m2.down) { lifts++; const h = LGStrumVis.depth(p.steps, i + 0.5); if (Math.abs(h - 1) > 1e-9) bad.push(p.id + ' half way after step ' + (i + 1) + ' depth ' + h.toFixed(2)); } }));
+    // the side view sits beside the view from above, on the side away from the neck: on the right in my view, on the left in the mirror
+    const c = document.createElement('canvas'); c.style.width = '340px'; document.body.appendChild(c);
+    const v = LGStrumVis.create(c, { steps: PATTERNS[0].steps }); const px = () => { const r = window.devicePixelRatio || 1; return Array.from(c.getContext('2d').getImageData(3 * r, 10 * r, 1, 1).data.slice(0, 3)).join(','); };
+    const was = LGStrumVis.settings(); LGStrumVis.set('view', 'me'); LGStrumVis.set('hand', 'R'); const me = px(); LGStrumVis.set('view', 'mirror'); const mir = px();
+    LGStrumVis.set('view', was.view); LGStrumVis.set('hand', was.hand); v.destroy(); c.remove();
+    return { n, lifts, bad, me, mir }; });
+  row(air.bad.length === 0 && air.me === '233,211,173' && air.mir === '246,239,228', 'Strum picture: touching or in the air, from above and from the side',
+    air.bad.length ? air.bad.join('; ') : `${air.n} steps: against the strings on every strum and chk, out in the air on every miss and on all ${air.lifts} half-way returns between strokes the same way; left edge ${air.me} (guitar from above) in my view, ${air.mir} (side view) in the mirror`);
   // a 6-step bar (3 beats, for the song map) and a booked step that plays something else (a song's last bar)
   const six = await page.evaluate(() => { const c = document.createElement('canvas'); c.style.width = '300px'; document.body.appendChild(c);
     const v = LGStrumVis.create(c, { steps: ['D','-','D','U','D','U'] }); v.mark(1, 6, 0.3); v.mark(1.3, 7, 0.3, '-');
@@ -405,6 +420,14 @@ try {
   const f1 = await pic('#svp-4 canvas'); await sleep(170); const f2 = await pic('#svp-4 canvas');
   const lit = await page.evaluate(() => document.querySelectorAll('.beat.hit[data-p="4"]').length);
   row(!!(r && r.running) && shown && f1 && f1 !== f2 && lit === 1, 'Strum: Play shows the swinging pick, moving in time', `running ${!!(r && r.running)}, picture shown ${shown}, picture moved ${!!f1 && f1 !== f2}, lit step ${lit}`);
+  // while it plays, each drawn frame near a strum shows the pick against the strings, near a miss out in the air
+  const fr = await page.evaluate(async () => { svView.trace = []; await new Promise(r => setTimeout(r, 2500)); const tr = svView.trace; svView.trace = null;
+    const st = PATTERNS[4].steps, hit = n => /[DUx]/.test(st[((n % st.length) + st.length) % st.length]);
+    let near = 0, nearMiss = 0, bad = 0; tr.forEach(f => { if (f[1] === null) return; const n = Math.round(f[1]); if (Math.abs(f[1] - n) > 0.08) return;
+      if (hit(n)) { near++; if (f[3] > 0.2) bad++; } else { nearMiss++; if (f[3] < 0.8) bad++; } });
+    return { frames: tr.length, near, nearMiss, bad }; });
+  row(fr.near > 3 && fr.nearMiss > 0 && fr.bad === 0, 'Strum: while playing, the pick is against the strings on strums and out in the air on misses',
+    `${fr.frames} frames in 2.5 s: ${fr.near} near a strum, ${fr.nearMiss} near a miss, ${fr.bad} wrong`);
   await page.evaluate(() => { const e = document.querySelector('#pat-Island input[type=range]'); e.value = 70; e.dispatchEvent(new Event('input')); }); await sleep(100);
   r = await run(); row(r && r.bpm === 70, 'Strum: speed slider while playing', 'set to 70, clock at ' + (r && r.bpm));
   await page.tap('#svp-4 .sv-slow'); await sleep(100); r = await run();

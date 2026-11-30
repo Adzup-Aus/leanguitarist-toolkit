@@ -52,7 +52,7 @@ function svPanel(idx){
       <div class="chips sv-views"><button class="chip ${set.view==="me"?"on":""}" data-v="me" onclick="svSet('view','me')">My view</button><button class="chip ${set.view==="mirror"?"on":""}" data-v="mirror" onclick="svSet('view','mirror')">Mirror</button></div>
       <div class="chips sv-hands"><button class="chip ${set.hand==="R"?"on":""}" data-v="R" onclick="svSet('hand','R')">Right-handed</button><button class="chip ${set.hand==="L"?"on":""}" data-v="L" onclick="svSet('hand','L')">Left-handed</button></div>
     </div>
-    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand, down or up through the strings on each strum, and passes over them (faded) where the pattern skips one. Slow plays at half speed; Step moves one step per tap, misses included, so you can see the hand keep moving.</div>`;
+    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand. Red: it strums through the strings. White, with a shadow: it passes in the air without touching them. The narrow picture beside it shows the same from the side: through the dots, or out in the air. Slow plays at half speed; Step moves one step per tap, misses included, so you can see the hand keep moving.</div>`;
   el.hidden=false; svViewIdx=idx;
   svView=LGStrumVis.create(el.querySelector("canvas"),{steps:PATTERNS[idx].steps});
   return svView;
