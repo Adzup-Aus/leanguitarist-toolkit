@@ -151,6 +151,7 @@ function paGuide(t,chord,dir){
 
 /* one eighth-note step of the loop */
 function paTick(t,step){
+  if(typeof smTick==="function"&&smPlan) return smTick(t,step); /* F7b song map, js/songmap.js */
   const COUNT=pa.runCount; /* a one-bar count-in (4 clicks), fixed when Play was pressed */
   if(step<COUNT){ if(step%2===0){ paCount(t,step===0); paUi(t,{count:4-step/2}); } return; }
   const s=step-COUNT, i=s%8, bar=Math.floor(s/8), ci=bar%pa.chords.length, chord=pa.chords[ci];
@@ -174,6 +175,7 @@ function paUi(t,info){
 }
 function paDraw(info){
   if(!pa.open) return;
+  if(info.sm){ smDraw(info); return; } /* F7b song map */
   const st=document.getElementById("paStatus");
   if(info.count!=null){ if(st) st.textContent="Count-in: "+info.count; paMark(-1,-1); return; }
   if(st) st.textContent="Bar "+(info.bar+1)+"  ·  next: "+pa.chords[(info.ci+1)%pa.chords.length];
@@ -189,6 +191,7 @@ function paPlay(){
   if(pa.playing) return;
   seqStop(); document.querySelectorAll(".play.playing").forEach(b=>{b.classList.remove("playing");b.innerHTML=PLAY_SVG;});
   paBuses(); pa.runCount=pa.countIn?8:0;
+  if(typeof smPrepare==="function") smPrepare(); /* F7b: builds the song's plan, may change runCount */
   if(pa.sv) pa.sv.start(); /* picture first: the clock books the first steps as it starts */
   const clk=paClock(); pa.unsub=clk.onTick(paTick); clk.start({bpm:pa.bpm,subdivision:2});
   pa.playing=true; paButtons(); pa.started=Date.now();
@@ -199,6 +202,7 @@ function paStop(){
   if(pa.playing&&pa.started&&typeof plAdd==="function"){ const secs=(Date.now()-pa.started)/1000; if(secs>=1) plAdd("playalong",secs); } pa.started=0;
   pa.playing=false; paButtons(); paMark(-1,-1);
   const st=document.getElementById("paStatus"); if(st) st.textContent="Stopped";
+  if(typeof smStopped==="function") smStopped(); /* F7b */
 }
 function paToggle(){ pa.playing?paStop():paPlay(); }
 function paButtons(){ const b=document.getElementById("paGo"); if(b){ b.innerHTML=pa.playing?STOP_SVG+" Stop":PLAY_SVG+" Play along"; b.classList.toggle("playing",pa.playing); } }
@@ -212,6 +216,7 @@ function openPlayAlong(encK){
   pa.song=s; pa.chords=s.progression.split("-").map(x=>x.trim()).filter(Boolean);
   pa.pat=PATTERNS.find(p=>p.id===s.strum)||PATTERNS[0];
   pa.groove=PA_GROOVES[s.strum]||PA_GROOVES.Basic;
+  if(typeof smBpmFor==="function") pa.bpm=smBpmFor(s); /* F7b: the song's own speed */
   let ov=document.getElementById("paOverlay");
   if(!ov){ ov=document.createElement("div"); ov.id="paOverlay"; ov.className="paov"; ov.setAttribute("role","dialog"); ov.setAttribute("aria-modal","true");
     ov.addEventListener("click",e=>{ if(e.target===ov) closePlayAlong(); }); document.body.appendChild(ov); }
@@ -220,6 +225,7 @@ function openPlayAlong(encK){
   ov.innerHTML='<div class="pacard">'
     +'<div class="patop"><div><div class="pak">Play along</div><h3>'+esc(s.title)+'</h3><div class="paa">'+esc(s.artist)+' &middot; '+esc(pa.pat.name||s.strum)+' feel</div></div>'
     +'<button class="paclose" onclick="closePlayAlong()" aria-label="Close">&times;</button></div>'
+    +(typeof smCardTop==="function"?smCardTop():"")
     +'<div class="pachords" id="paChords">'+pa.chords.map(c=>'<button class="pach" onclick="showChordPop(\''+esc(c)+'\')">'+esc(c)+'</button>').join("")+'</div>'
     +'<div class="pabeats" id="paBeats"><span>1</span><span>2</span><span>3</span><span>4</span></div>'
     +'<canvas class="sv-canvas sv-compact" id="paSv" aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>'
@@ -231,9 +237,11 @@ function openPlayAlong(encK){
       +'<button class="chip '+(pa.parts.bass?'on':'')+'" onclick="paPart(\'bass\',this)">Bass</button>'
       +'<button class="chip '+(pa.parts.guide?'on':'')+'" onclick="paPart(\'guide\',this)">Guide chords</button>'
       +'<button class="chip '+(pa.countIn?'on':'')+'" onclick="paCountToggle(this)">Count-in</button>'
+      +(typeof smMapToggle==="function"?'<button class="chip '+(pa.map?'on':'')+'" onclick="smMapToggle(this)">Song map</button>':'')
     +'</div>'
-    +'<div class="panote">A backing loop made by the app, arranged for '+esc(list)+'. Turn off Guide chords to play the chords yourself.</div>'
+    +'<div class="panote">A practice arrangement made by the app for '+esc(list)+': its own song map, not the record\'s. Turn off Guide chords to play the chords yourself, or Song map to loop the chords with no end.</div>'
     +'</div>';
+  if(typeof smOpenLibrary==="function") smOpenLibrary(s); /* F7b: draws the song map */
   paButtons(); pa.open=true; ov.classList.add("show");
   pa.sv=(typeof LGStrumVis!=="undefined")?LGStrumVis.create(document.getElementById("paSv"),{steps:pa.pat.steps,compact:true}):null;
 }
