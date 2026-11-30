@@ -287,7 +287,7 @@ function smTick(t,step){
   let d=P.pat.steps[i];
   if(d!=="D"&&d!=="U"&&i%2===0&&beat>0&&chord!==bar.beats[beat-1]) d="D"; /* a chord change is always strummed when it lands */
   if(d==="D"||d==="U") smStrum(t,chord,d,bar.kind==="intro"?0.8:1);
-  if(pa.sv) pa.sv.mark(t,s,sd); /* the strum picture (strum visual feature), when it is loaded */
+  if(pa.sv) pa.sv.mark(t,s,sd,d!==P.pat.steps[i]?d:undefined); /* the strum picture shows what is played: a forced strum on a chord change included */
 }
 
 /* ---------- drawing ---------- */

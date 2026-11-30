@@ -39,7 +39,7 @@ function run(maxSteps) {
   return step;
 }
 function setup(o) {
-  Object.assign(pa, { parts: { drums: true, bass: true, guide: true }, countIn: true, map: true, tune: null, sv: null }, o);
+  Object.assign(pa, { parts: { drums: true, bass: true, guide: true }, countIn: true, map: true, tune: null, sv: { mark: (t, s, sd, what) => rec && rec.push({ name: "mark", a: [t, s, what] }), setSteps: noop } }, o);
   global.paBus = {}; global.paRun = {};
   pa.runCount = 8; smPrepare();
 }
@@ -110,6 +110,10 @@ Object.entries(SB_TUNES).forEach(([title, tune]) => {
     if (c !== prev && !b.ring) {
       const t = (C / 2 + i * bpb + k) * sb;
       if (!rec.some(r => r.name === "smStrum" && near(r.a[0], t) && r.a[1] === c)) bad.push(title + ": the change to " + c + " in bar " + (i + 1) + " beat " + (k + 1) + " is not strummed");
+      // the strum picture shows that same strum: a step the pattern leaves silent is marked "D"
+      const mk = rec.find(r => r.name === "mark" && near(r.a[0], t));
+      const patStep = P.pat.steps[(i * bpb + k) * 2 % P.pat.steps.length];
+      if (!mk || (patStep !== "D" && patStep !== "U" && mk.a[2] !== "D")) bad.push(title + ": the picture does not show the strum on the change to " + c + " in bar " + (i + 1) + " beat " + (k + 1));
     }
   }));
 });
