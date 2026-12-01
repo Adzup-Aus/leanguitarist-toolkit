@@ -58,6 +58,7 @@ function renderHome(){
     </div>
     <div class="card hm-week"><b>This week: ${weekMin} minute${weekMin===1?"":"s"}</b>${hmWeekChart(S.week,S.today)}
       <p class="hm-note">Minutes come from the practice timer here and on the Fingers screen.</p></div>
+    ${typeof clubHomeCard==="function"?clubHomeCard():""}
     ${signedIn?"":(canSign?`<button class="rmcard" type="button" onclick="openAcct()"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-9 2.2-9 5v1h18v-1c0-2.8-4.6-5-9-5z"/></svg><span><b>Your practice is saved on this device</b><small>Sign in to keep it on every device. Free for students.</small></span></button>`:"")}`;
   renderProgressCard(S);
 }

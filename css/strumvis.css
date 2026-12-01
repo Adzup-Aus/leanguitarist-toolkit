@@ -1,0 +1,10 @@
+/* The strum picture (js/strumvis.js): Strum tab panel, play-along and metronome. */
+.sv-panel{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
+.sv-panel[hidden]{display:none}
+.sv-canvas{display:block;width:100%;max-width:100%;border-radius:10px;background:var(--soft)}
+.sv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sv-row .btn{padding:7px 14px;font-size:13px}
+.sv-slow.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sv-note{font-size:12px;line-height:1.5;color:var(--muted)}
+.sv-compact{margin:8px 0 2px}
+#mSv[hidden],#paSv[hidden]{display:none}
