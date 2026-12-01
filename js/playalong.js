@@ -195,8 +195,11 @@ function paPlay(){
   if(pa.sv) pa.sv.start(); /* picture first: the clock books the first steps as it starts */
   const clk=paClock(); pa.unsub=clk.onTick(paTick); clk.start({bpm:pa.bpm,subdivision:2});
   pa.playing=true; paButtons(); pa.started=Date.now();
+  /* F12: the song map ends by itself; a loop with no end stops after the player's set time */
+  if(typeof LGHands!=="undefined" && !pa.tune && !pa.map) LGHands.arm("playalong",()=>{ if(pa.playing) paStop(); },"Play-along stopped");
 }
 function paStop(){
+  if(typeof LGHands!=="undefined") LGHands.disarm("playalong");
   const clk=paClock(); if(pa.unsub){ pa.unsub(); pa.unsub=null; } if(pa.playing) clk.stop();
   pa.uiTimers.forEach(clearTimeout); pa.uiTimers=[]; paSilenceRun(); if(pa.sv) pa.sv.stop();
   if(pa.playing&&pa.started&&typeof plAdd==="function"){ const secs=(Date.now()-pa.started)/1000; if(secs>=1) plAdd("playalong",secs); } pa.started=0;
@@ -239,7 +242,8 @@ function openPlayAlong(encK){
       +'<button class="chip '+(pa.countIn?'on':'')+'" onclick="paCountToggle(this)">Count-in</button>'
       +(typeof smMapToggle==="function"?'<button class="chip '+(pa.map?'on':'')+'" onclick="smMapToggle(this)">Song map</button>':'')
     +'</div>'
-    +'<div class="panote">A practice arrangement made by the app for '+esc(list)+': its own song map, not the record\'s. Turn off Guide chords to play the chords yourself, or Song map to loop the chords with no end.</div>'
+    +'<div class="panote">A practice arrangement made by the app for '+esc(list)+': its own song map, not the record\'s. Turn off Guide chords to play the chords yourself, or Song map to loop the chords.</div>'
+    +(typeof LGHands!=="undefined"?LGHands.row("paStopAfter"):'')
     +'</div>';
   if(typeof smOpenLibrary==="function") smOpenLibrary(s); /* F7b: draws the song map */
   paButtons(); pa.open=true; ov.classList.add("show");
