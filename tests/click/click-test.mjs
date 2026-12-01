@@ -66,6 +66,11 @@ let held = 0;
 const heldHosts = new Set();
 // Supabase's answers for the pretend buyer: the buyer check finds the email, the account has no saved
 // progress yet, every save is accepted (and counted as held back). Nothing is sent to Supabase.
+const WALK_LESSONS = [
+  { id: 9101, shelf: 'course', position: 1, level: 1, skill: 'getting started', title: 'Walk test lesson one', exercises: null, seconds: 120, summary: 'Walk test summary.', chords: null, app_tools: [], free: true },
+  { id: 9102, shelf: 'course', position: 2, level: 1, skill: 'picking', title: 'Walk test lesson two', exercises: '1', seconds: 90, summary: null, chords: 'Em', app_tools: [], free: false },
+  { id: 9103, shelf: 'course', position: 11, level: 2, skill: 'rhythm', title: 'Walk test lesson three', exercises: '11 to 15', seconds: 300, summary: null, chords: null, app_tools: [], free: false },
+];
 function buyerAnswer(req) {
   const u = new URL(req.url()), m = req.method(), path = u.pathname;
   const json = (status, body) => ({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
@@ -79,6 +84,10 @@ function buyerAnswer(req) {
   if (path.startsWith('/auth/')) return json(200, {});
   const table = path.split('/').pop();
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
+  // FL: the library the walk sees (the pretend buyer is not in the club: lesson 1 is free, the rest locked)
+  if (m === 'GET' && table === 'lessons') return json(200, WALK_LESSONS);
+  if (table === 'lesson_play') return json(200, { ok: false, reason: 'club' });
+  if (table === 'lesson_progress_save') { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {} return json(200, { lesson_id: b.p_lesson, position_s: b.p_position || 0, seen: b.p_seen || '', watched_s: 0, done_at: null }); }
   const rows = m === 'GET' ? (table === 'access' ? [{ email: BUYER.email, first_name: 'Test' }] : []) : (table === 'progress' ? [{ user_id: BUYER.id }] : []);
   if (one) return rows.length ? json(200, rows[0]) : json(406, { code: 'PGRST116', details: 'The result contains 0 rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' });
   return json(m === 'GET' ? 200 : 201, rows);
@@ -127,6 +136,9 @@ async function makeWorker({ sw = false, signedIn = true } = {}) {
     const req = route.request(); const u = req.url();
     // signed in, every Supabase request (reads too: the made-up token means nothing to Supabase) is answered here
     if (signedIn && /supabase\.co\/(auth|rest)\/v1\//.test(u)) return route.fulfill(buyerAnswer(req));
+    // the test never has a real session: a played signed-in player's own progress reads get an empty
+    // answer (the real database refuses them, which the app would log as an error)
+    if (req.method() === 'GET' && /\/rest\/v1\/lesson_progress/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: /vnd\.pgrst\.object/.test(req.headers()['accept'] || '') ? 'null' : '[]' });
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return route.continue();
     held++; heldHosts.add(new URL(u).host);
     if (/supabase\.co\/auth\/v1\/otp/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
@@ -815,6 +827,153 @@ try {
   row(h.includes('Already a member? Sign in') && !(await p.evaluate(() => LGClub.isMember())), 'Club: signed out again, the card asks to sign in or join', h.slice(0, 60));
   await p.unroute(/\/rest\/v1\/access\?.*club_until/);
 } catch (e) { row(false, 'Club checks', String(e.message || e).split('\n')[0]); }
+
+// ---------- 5. the lesson library (FL) ----------
+// The walk above reaches the Lessons tab as the pretend buyer (not in the club) with 3 walk lessons. Here
+// the test plays a signed-in player in the page, answers the reads of the lessons, the player's progress and their access
+// row itself (3 test lessons), and the player address request, so no account is needed and nothing is
+// written. Bunny's player and player.js are stood in for, so the watched record is fed by hand.
+try {
+  const p = page;
+  await fresh(p);
+  const L = [
+    { id: 9001, shelf: 'course', position: 1, level: 1, skill: 'picking', title: 'Click test lesson one', exercises: '1', seconds: 100, summary: 'A test lesson.', chords: 'Em', app_tools: ['metronome'], free: true },
+    { id: 9002, shelf: 'course', position: 2, level: 1, skill: 'chord shapes', title: 'Click test lesson two', exercises: '2 to 3', seconds: 60, summary: 'A test lesson.', chords: null, app_tools: [], free: false },
+    { id: 9003, shelf: 'course', position: 11, level: 2, skill: 'rhythm', title: 'Click test lesson three', exercises: '4', seconds: 60, summary: null, chords: null, app_tools: [], free: false },
+  ];
+  let member = false, srvProg = [], writes = [];
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  await p.route(/\/rest\/v1\/lessons\?/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(L) }));
+  // the practice log the played player sends to and reads back (minutes watched go there)
+  let plRows = [];
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; try { plRows.push(...[].concat(JSON.parse(r.request().postData() || '[]'))); } catch (_) {} return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); } return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(plRows.map(x => ({ id: x.id, day: x.day, kind: x.kind, seconds: x.seconds, routine_day: x.routine_day }))) }); });
+  await p.route(/\/rest\/v1\/lesson_progress/, async r => {
+    const m = r.request().method(), one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+    if (m === 'GET') { const id = Number((r.request().url().match(/lesson_id=eq\.(\d+)/) || [])[1]); const rows = id ? srvProg.filter(x => x.lesson_id === id) : srvProg; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? (rows[0] || null) : rows) }); }
+    let body = {}; try { body = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    writes.push({ m, body }); held++;
+    return r.fulfill({ status: m === 'POST' ? 201 : 200, contentType: 'application/json', body: JSON.stringify([{ lesson_id: body.lesson_id || 0 }]) });
+  });
+  // saves go through public.lesson_progress_save(): answered here the way the database merges them
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    writes.push({ m: 'RPC', body: { lesson_id: b.p_lesson, mark: b.p_mark, seen: b.p_seen, rev: b.p_rev } });
+    let row = srvProg.find(x => x.lesson_id === b.p_lesson); if (!row) { row = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null, rev: 0 }; srvProg.push(row); }
+    const or = (a, c) => { let o = ''; for (let i = 0; i < Math.max(a.length, c.length); i++) o += (parseInt(a[i] || '0', 16) | parseInt(c[i] || '0', 16)).toString(16); return o; };
+    // a save built before an undo made elsewhere (an older revision) adds no seconds and no automatic tick
+    const stale = (b.p_rev || 0) < (row.rev || 0), mark = stale && b.p_mark === 'auto' ? null : b.p_mark;
+    row.position_s = b.p_position || 0; row.seen = mark === 'undo' ? '' : or(row.seen || '', stale ? '' : (b.p_seen || ''));
+    if (mark === 'undo') { row.done_at = null; row.rev = (row.rev || 0) + 1; } else if (mark === 'done' || mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, { rev: row.rev || 0, stale })) });
+  });
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(t){window.__flSeek=t;}};}};' }));
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const tab = () => p.evaluate(() => (document.querySelector('.tab.active') || {}).id);
+
+  // signed out: the gate, not the library; then signed in as a buyer outside the club, the library
+  const so = await p.evaluate(async () => { sbUser = null; accessOk = false; optedOut = true; requireSignin(); switchTab('lessons'); await new Promise(r => setTimeout(r, 300));
+    const g = document.getElementById('loginGate'); return { gate: !!g && g.style.display === 'flex', shown: getComputedStyle(document.getElementById('t-lessons')).visibility !== 'hidden' && !document.getElementById('t-lessons').closest('[inert]') }; });
+  row(so.gate && !so.shown, 'Lessons: signed out, the sign-in gate shows and the library stays behind it', `gate ${so.gate}, library reachable ${so.shown}`);
+  member = false; await signIn(); await p.evaluate(() => { optedOut = false; closeSignin(); switchTab('lessons'); }); await sleep(300);
+  const si = await p.evaluate(() => ({ gate: document.getElementById('loginGate').style.display === 'flex', tab: (document.querySelector('.tab.active') || {}).id }));
+  row(!si.gate && si.tab === 't-lessons', 'Lessons: after signing in as a buyer outside the club, the gate closes on the library', `gate ${si.gate}, ${si.tab}`);
+  let t = await txt('#t-lessons');
+  row(/3 lessons/.test(t) && /Level 1/.test(t) && /Level 2/.test(t) && /Join the Lean Guitarist Club/.test(t) && /Lesson 1 is free to try/.test(t), 'Lessons: buyer outside the club, titles by level with the club card and "Lesson 1 is free to try"', t.slice(0, 120));
+  await p.evaluate(() => flOpen(9002)); await sleep(500);
+  t = await txt('#t-lesson');
+  row((await tab()) === 't-lesson' && !(await p.$('#flFrame')) && /Join the Lean Guitarist Club to watch this lesson/.test(t), 'Lessons: buyer outside the club, a club lesson shows its title and the club card, no player', t.slice(0, 100));
+  const nb = await p.evaluate(() => document.querySelector('#nav-lessons').classList.contains('on'));
+  row(nb, 'Lessons: the bottom bar lights Lessons on the lesson screen', String(nb));
+  await p.tap('#t-lesson .fl-back'); await sleep(200);
+  row((await tab()) === 't-lessons', 'Lessons: All lessons goes back to the library', await tab());
+
+  // filters
+  await p.evaluate(() => flLevel(2)); t = await txt('#flList');
+  row(/lesson three/.test(t) && !/lesson one/.test(t), 'Lessons: level filter', t.slice(0, 60));
+  await p.evaluate(() => { flLevel(0); flSkill('chord shapes'); }); t = await txt('#flList');
+  row(/lesson two/.test(t) && !/lesson one/.test(t), 'Lessons: skill filter', t.slice(0, 60));
+  await p.evaluate(() => flShelf('replay')); t = await txt('#flList');
+  row(/class replays land here/.test(t), 'Lessons: Class replays shelf (empty for now)', t.slice(0, 70));
+  await p.evaluate(() => flShelf('training')); t = await txt('#flList');
+  row(/New training made from the library/.test(t), 'Lessons: New training shelf (empty for now)', t.slice(0, 70));
+  await p.evaluate(() => flShelf('course'));
+
+  // signed in, not in the club: lesson 1 free, the rest locked
+  member = false; await signIn();
+  await p.evaluate(() => flOpen(9002)); await sleep(500);
+  t = await txt('#t-lesson');
+  row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club to watch this lesson/.test(t), 'Lessons: buyer not in the club, a club lesson is locked with the club card', t.slice(0, 110));
+  await p.evaluate(() => flOpen(9001)); await sleep(800);
+  row(!!(await p.$('#flFrame')), 'Lessons: buyer not in the club, lesson 1 (free taster) plays', String(!!(await p.$('#flFrame'))));
+  t = await txt('#t-home .fl-today'); await p.evaluate(() => switchTab('home')); await sleep(200); t = await txt('#t-home .fl-today');
+  row(/Today's lesson/i.test(t) && /lesson one/.test(t), "Home: Today's lesson card", t.slice(0, 90));
+
+  // a member: plays to 90% and it ticks, the minutes go into the practice log
+  member = true; await signIn(); writes = [];
+  await p.evaluate(() => flOpen(9001)); await sleep(800);
+  // paused: the player's reports are not counted as watching
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = false; for (let s = 0; s <= 30; s++) LGLessons._onTime(s, 100); });
+  const paused = await p.evaluate(() => LGLessons.share(9001, 100));
+  row(paused === 0, 'Lessons: reports while paused are not counted as watched', Math.round(paused * 100) + '% after 30 paused reports');
+  // playing, with a 2-second seek forward in the middle: the skipped seconds are not credited
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 20; s++) LGLessons._onTime(s, 100); c.last = null; for (let s = 22; s <= 30; s++) LGLessons._onTime(s, 100); });
+  const sk = await p.evaluate(() => LGLessons.share(9001, 100));
+  row(sk >= 0.28 && sk <= 0.30, 'Lessons: a seek forward is not credited (0-20 s and 22-30 s watched)', Math.round(sk * 100) + '% watched');
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 91; s++) LGLessons._onTime(s, 100); }); await sleep(300);
+  await p.evaluate(() => flOpen(9002)); await sleep(800);
+  const fr = await p.$('#flFrame');
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; for (let s = 0; s <= 54; s++) LGLessons._onTime(s, 60); });
+  await sleep(600);
+  const st = await p.evaluate(() => ({ done: LGLessons.isDone(9002), share: LGLessons.share(9002, 60), btn: (document.getElementById('flDone') || {}).innerText || '', meter: (document.getElementById('flMeter') || {}).innerText || '' }));
+  row(!!fr && st.done && st.share >= 0.9 && /Done/.test(st.btn), 'Lessons: a member watches 90% and the lesson ticks', `share ${Math.round(st.share * 100)}%, button "${st.btn.trim()}"`);
+  const wrote = writes.find(w => w.body && w.body.lesson_id === 9002 && w.body.mark === 'auto');
+  const kept = srvProg.find(x => x.lesson_id === 9002);
+  row(!!wrote && kept && kept.done_at, 'Lessons: the tick is saved to the account', wrote ? `lesson_progress_save mark "auto", account done ${String(kept && kept.done_at).slice(0, 16)}` : 'no save');
+  await p.evaluate(() => switchTab('home')); await sleep(300);
+  await sleep(1500);
+  const pl = plRows.filter(e => e.kind === 'lesson').reduce((a, e) => a + (e.seconds || 0), 0);
+  row(pl >= 140, 'Lessons: minutes watched go into the practice log (kind lesson)', pl + ' seconds sent as kind lesson');
+  t = await txt('#t-home .fl-today');
+  row(/lesson three/.test(t), "Home: Today's lesson moves on to the next lesson not done (lessons one and two done)", t.slice(0, 80));
+  // un-tick by hand, tick by hand
+  await p.evaluate(() => flOpen(9002)); await sleep(500); await p.tap('#flDone'); await sleep(200);
+  const un = await p.evaluate(() => LGLessons.isDone(9002)); await p.tap('#flDone'); await sleep(200);
+  const re = await p.evaluate(() => LGLessons.isDone(9002));
+  row(!un && re, 'Lessons: Mark as done and undo by hand', `after undo ${un}, after mark ${re}`);
+  // a second device: the account says lesson 3 is done, and its resume point
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 30, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }]);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); switchTab('lessons'); }); await sleep(300);
+  const d3 = await p.evaluate(() => LGLessons.isDone(9003)); t = await txt('#t-lessons .fl-sum');
+  row(d3 && /done/.test(t), 'Lessons: a tick made on another device shows here', t.slice(0, 60));
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 30, seen: '', watched_s: 0, done_at: null, updated_at: iso(0) }]);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
+  const seek = await p.evaluate(() => window.__flSeek);
+  row(seek === 30, 'Lessons: a lesson resumes where the player got to', 'player moved to ' + seek + ' s');
+  // undone on another device while this one still holds the whole lesson: it does not tick again
+  await p.evaluate(() => switchTab('lessons'));
+  const r2 = srvProg.find(x => x.lesson_id === 9002); r2.done_at = null; r2.seen = ''; r2.rev = (r2.rev || 0) + 1;
+  await p.evaluate(async () => { flOpen(9002); await new Promise(r => setTimeout(r, 600)); const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 50; s <= 56; s++) LGLessons._onTime(s, 60); await LGLessons.loadProg(true); });
+  await sleep(500);
+  const ud = await p.evaluate(() => ({ done: LGLessons.isDone(9002), share: LGLessons.share(9002, 60) })); const r2b = srvProg.find(x => x.lesson_id === 9002);
+  row(!ud.done && !r2b.done_at && ud.share < 0.9, 'Lessons: an undo made on another device sticks (this device\'s older seconds do not tick it again)', `here done ${ud.done}, ${Math.round(ud.share * 100)}% watched; account done ${!!r2b.done_at}`);
+  // an unfinished lesson paused near its end resumes there; a finished one starts again
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 55, seen: '', watched_s: 0, done_at: null, rev: 0, updated_at: iso(0) }]);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
+  const s55 = await p.evaluate(() => window.__flSeek);
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 55, seen: '', watched_s: 0, done_at: iso(-1000), rev: 0, updated_at: iso(0) }]);
+  await p.evaluate(async () => { switchTab('lessons'); await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
+  const s55d = await p.evaluate(() => window.__flSeek);
+  row(s55 === 55 && s55d == null, 'Lessons: an unfinished lesson paused near its end resumes there; a finished one starts from the beginning', `unfinished moved to ${s55} s, finished ${s55d == null ? 'from the start' : 'moved to ' + s55d + ' s'}`);
+  // the membership ends while the lesson screen is open: the player goes, the card comes
+  member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
+  row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club/.test(await txt('#t-lesson')), 'Lessons: membership ends while watching, the lesson locks', (await txt('#t-lesson')).slice(0, 70));
+  await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+} catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
