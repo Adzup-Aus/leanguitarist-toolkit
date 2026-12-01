@@ -88,6 +88,9 @@ async function makeWorker({ sw = false } = {}) {
   // code check get a made-up answer; every other write (saves, error rows, analytics) gets an empty one
   await ctx.route('**/*', route => {
     const req = route.request(); const u = req.url();
+    // the test never has a real session: a played signed-in player's own progress reads get an empty
+    // answer (the real database refuses them, which the app would log as an error)
+    if (req.method() === 'GET' && /\/rest\/v1\/lesson_progress/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: /vnd\.pgrst\.object/.test(req.headers()['accept'] || '') ? 'null' : '[]' });
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return route.continue();
     held++; heldHosts.add(new URL(u).host);
     if (/supabase\.co\/auth\/v1\/otp/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
