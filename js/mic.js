@@ -80,6 +80,8 @@
     const mine=gen;
     pending=(async()=>{
       let s;
+      /* iPhone: record and play together while the microphone is open (core.js LGSound). */
+      if(typeof LGSound!=="undefined") LGSound.recording(true);
       try{
         try{ s=await navigator.mediaDevices.getUserMedia(CONSTRAINTS); }
         catch(e){
@@ -87,15 +89,18 @@
           if(e&&(e.name==="OverconstrainedError"||e.name==="TypeError")) s=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
           else throw e;
         }
-      } finally { pending=null; }
+      } catch(e){ if(typeof LGSound!=="undefined"&&!stream) LGSound.recording(false); throw e; }
+      finally { pending=null; }
       browserPerm="granted";
       if(mine!==gen||document.hidden){
         s.getTracks().forEach(t=>{try{t.stop()}catch(e){}});
+        if(typeof LGSound!=="undefined"&&!stream) LGSound.recording(false);
         /* The browser said yes, but the app was left meanwhile. (A browser's own
            AbortError, such as a dismissed prompt, has no lgGranted mark.) */
         const e=new Error("microphone request cancelled"); e.name="AbortError"; e.lgGranted=true; throw e;
       }
       stream=s;
+      if(typeof LGSound!=="undefined") LGSound.recording(true);   /* again: a stopStream() while the request waited set it back */
       s.getAudioTracks().forEach(t=>{ t.onended=()=>{ if(stream===s) stopAll("ended"); }; });
       return s;
     })();
@@ -103,6 +108,7 @@
   }
   function stopStream(){
     if(stream){ stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}}); stream=null; }
+    if(typeof LGSound!=="undefined") LGSound.recording(false);
   }
   function stopAll(reason){
     gen++;                                // cancels a request still waiting
