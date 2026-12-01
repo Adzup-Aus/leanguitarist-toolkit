@@ -151,6 +151,9 @@ const LGExercises=(()=>{
     if(signedIn() && document.getElementById("feBox")) load();
   });
 
+  /* signed in or out, or the club changed: this player's ticks */
+  if(typeof LGClub!=="undefined") LGClub.onChange(()=>{ readRows(); if(signedIn()) load(true); else redraw(); });
+
   return {expand, load, toggle, isDone, count, rowNote, section, redraw, _rows:()=>rows};
 })();
 

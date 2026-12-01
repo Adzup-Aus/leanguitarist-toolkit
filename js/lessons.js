@@ -262,11 +262,13 @@ const LGLessons=(()=>{
     if(reason==="missing"||reason==="unavailable") return '<div class="card fl-lock"><p>This lesson isn\'t ready to watch yet. Please try again later.</p></div>';
     return typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club to watch this lesson"}):"";
   }
+  /* FE: "3 of 5 exercises" on the row (js/exercises.js), once one is ticked */
+  function exNote(l){ const n=typeof LGExercises!=="undefined"?LGExercises.rowNote(l):""; return n?' &middot; <span class="fe-rownote">'+esc(n)+'</span>':""; }
   function row(l){
     const lock=!canPlay(l), free=l.free&&!member();
     return '<button class="fl-row'+(isDone(l.id)?" done":"")+'" type="button" onclick="flOpen('+Number(l.id)+')">'+
       '<span class="fl-num">'+(l.shelf==="course"?Number(l.position):"&#9654;")+'</span>'+
-      '<span class="fl-txt"><b>'+esc(String(l.title))+'</b><small>'+meta(l)+'</small></span>'+
+      '<span class="fl-txt"><b>'+esc(String(l.title))+'</b><small>'+meta(l)+exNote(l)+'</small></span>'+
       (isDone(l.id)?tick(l.id):free?'<span class="fl-free">Free</span>':lock?'<span class="fl-lockico" aria-label="Locked"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 0 1 4 0v2h-4z"/></svg></span>':'')+
       '</button>';
   }
@@ -316,6 +318,7 @@ const LGLessons=(()=>{
       '<p>'+meta(l)+'</p></div>'+
       '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,signedIn()?"club":"signin"))+'</div>'+
       (canPlay(l)?'<div class="fl-meter" id="flMeter"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
+      (typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
       (signedIn()&&l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
       (nextL?'<button class="btn fl-nextbtn" type="button" onclick="flOpen('+Number(nextL.id)+')">Next lesson: '+esc(String(nextL.title))+'</button>':"");
     if(canPlay(l)){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
@@ -335,7 +338,7 @@ const LGLessons=(()=>{
   function shown(tab){
     if(tab==="lesson"){ if(openId==null){ switchTab("lessons"); return; } renderLesson(openId); return; }
     stopPlayer();
-    if(tab==="lessons"){ renderList(); load(); loadProg(); }
+    if(tab==="lessons"){ renderList(); load(); loadProg(); if(typeof LGExercises!=="undefined") LGExercises.load(); }
   }
   /* Signed in or out, or the club changed: the list, the lesson and Home show it. */
   let seenUser=null, seenMember=null;
@@ -360,6 +363,7 @@ const LGLessons=(()=>{
 
   return {
     load, loadProg, open, shown, redraw, onAccount, setDone, today, byId, isDone, canPlay,
+    redrawRows:()=>{ if((document.querySelector(".tab.active")||{}).id==="t-lessons") renderList(); },
     list:()=>list, progress:id=>p(id), share,
     shelf:v=>{ filt.shelf=v; filt.level=0; filt.skill=""; renderList(); },
     level:v=>{ filt.level=Number(v)||0; renderList(); },

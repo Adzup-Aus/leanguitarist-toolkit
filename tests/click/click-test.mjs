@@ -975,6 +975,92 @@ try {
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 6. exercise ticks (FE) ----------
+// A signed-in player in the page, with the lessons, the club row, the lesson player and the player's
+// exercise ticks (public.exercise_progress) answered here, the way the database answers them: a member
+// or the free taster may write a tick in the lesson's range, anyone else is refused (42501). Nothing is written.
+const feRange = s => { const m = String(s || '').match(/^\s*(\d+)\s+to\s+(\d+)\s*$/); if (m) { const o = []; for (let i = +m[1]; i <= +m[2]; i++) o.push(String(i)); return o; } return String(s || '').trim() ? [String(s).trim()] : []; };
+try {
+  const p = page;
+  await fresh(p);
+  const L = [
+    { id: 9201, shelf: 'course', position: 1, level: 1, skill: 'picking', title: 'Tick test lesson one', exercises: '1', seconds: 100, summary: null, chords: null, app_tools: [], free: true },
+    { id: 9202, shelf: 'course', position: 2, level: 1, skill: 'rhythm', title: 'Tick test lesson two', exercises: '11 to 13', seconds: 60, summary: null, chords: null, app_tools: [], free: false },
+    { id: 9203, shelf: 'course', position: 3, level: 1, skill: 'rhythm', title: 'Tick test lesson three', exercises: null, seconds: 60, summary: null, chords: null, app_tools: [], free: false },
+  ];
+  let member = true, ex = [], exWrites = [];
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  const J = (r, s, b) => r.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
+  await p.route(/\/rest\/v1\/lessons\?/, r => J(r, 200, L));
+  await p.route(/\/rest\/v1\/lesson_progress/, r => { const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return J(r, 200, one ? null : []); });
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => { held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {} return J(r, 200, { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null, rev: 0, stale: false }); });
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') held++; return J(r, r.request().method() === 'GET' ? 200 : 201, []); });
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return J(r, 200, one ? row : [row]); });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); return J(r, 200, l && (member || l.free) ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
+  await p.route(/\/rest\/v1\/exercise_progress/, r => {
+    const m = r.request().method();
+    if (m === 'GET') return J(r, 200, ex.map(x => ({ lesson_id: x.lesson_id, exercise: x.exercise, done_at: x.done_at })));
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    const recs = [].concat(b);
+    for (const rec of recs) {
+      const l = L.find(x => x.id === rec.lesson_id), xs = l ? (feRange(l.exercises)) : [];
+      if (!l || !(member || l.free) || !xs.includes(rec.exercise)) return J(r, 403, { code: '42501', message: 'new row violates row-level security policy for table "exercise_progress"' });
+      exWrites.push(rec);
+      const cur = ex.find(x => x.lesson_id === rec.lesson_id && x.exercise === rec.exercise);
+      if (cur) cur.done_at = rec.done_at; else ex.push({ lesson_id: rec.lesson_id, exercise: rec.exercise, done_at: rec.done_at });
+    }
+    return J(r, 201, []);
+  });
+  const signIn = (id) => p.evaluate(async (id) => { sbUser = { id, email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); await LGLessons.load(true); await LGExercises.load(true); }, id);
+  const boxes = () => p.evaluate(() => [...document.querySelectorAll('#feBox .fe-ex')].map(b => ({ x: b.dataset.x, on: b.getAttribute('aria-checked') === 'true' })));
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+
+  // a member: one box per exercise in the range
+  member = true; await signIn('click-test-fe-user');
+  await p.evaluate(() => flOpen(9202)); await sleep(700);
+  let bx = await boxes();
+  row(bx.map(b => b.x).join(',') === '11,12,13' && bx.every(b => !b.on), 'Exercise ticks: a member sees one box per exercise in the range ("11 to 13")', bx.map(b => b.x).join(', ') || 'no boxes');
+  await p.tap('#feBox .fe-ex[data-x="11"]'); await sleep(400);
+  await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(400);
+  bx = await boxes(); let w = exWrites.filter(x => x.lesson_id === 9202 && x.done_at);
+  row(bx.filter(b => b.on).map(b => b.x).join(',') === '11,12' && /2 of 3 done/.test(await txt('#feCount')) && w.length === 2, 'Exercise ticks: tapping a box ticks it and saves it to the account', `${await txt('#feCount')}, ${w.length} saved`);
+  await p.tap('#feBox .fe-ex[data-x="13"]'); await sleep(400);
+  const lessonDone = await p.evaluate(() => LGLessons.isDone(9202));
+  row(!lessonDone && /3 of 3 done/.test(await txt('#feCount')), 'Exercise ticks: ticking every exercise does not tick the lesson', `${await txt('#feCount')}, lesson done ${lessonDone}`);
+  await p.tap('#feBox .fe-ex[data-x="13"]'); await sleep(400);
+  const un = ex.find(x => x.lesson_id === 9202 && x.exercise === '13');
+  row(un && un.done_at === null && /2 of 3 done/.test(await txt('#feCount')), 'Exercise ticks: tapping again un-ticks it, and the un-tick is saved', `${await txt('#feCount')}, account ${un ? (un.done_at ? 'ticked' : 'not ticked') : 'no row'}`);
+  await p.evaluate(() => switchTab('lessons')); await sleep(400);
+  let t = await txt('#flList');
+  row(/2 of 3 exercises/.test(t), 'Exercise ticks: the lesson row shows "2 of 3 exercises"', (t.match(/Tick test lesson two[^]*?exercises/) || [t.slice(0, 80)])[0]);
+  // a second device: the account changed elsewhere (12 un-ticked, 13 ticked)
+  ex.find(x => x.exercise === '12').done_at = null; const r13 = ex.find(x => x.exercise === '13'); r13.done_at = iso(-1000);
+  await p.evaluate(async () => { await LGExercises.load(true); flOpen(9202); }); await sleep(600);
+  bx = await boxes();
+  row(bx.filter(b => b.on).map(b => b.x).join(',') === '11,13', 'Exercise ticks: a tick and an un-tick made on another device show here', 'ticked: ' + bx.filter(b => b.on).map(b => b.x).join(', '));
+  // a lesson with no range shows no boxes
+  await p.evaluate(() => flOpen(9203)); await sleep(600);
+  row(!(await p.$('#feBox')), 'Exercise ticks: a lesson with no exercise range shows no boxes', String(!!(await p.$('#feBox'))));
+  // not in the club: club lessons show no boxes, the free taster does; a forced tick is refused and not kept
+  member = false; await p.evaluate(() => LGClub.refresh()); await sleep(300);
+  await p.evaluate(() => flOpen(9202)); await sleep(600);
+  const nb = !(await p.$('#feBox'));
+  const before = exWrites.length;
+  await p.evaluate(() => feToggle(9202, '12')); await sleep(300);
+  row(nb && exWrites.length === before, 'Exercise ticks: a buyer outside the club sees no boxes on a club lesson and cannot tick one', `boxes ${!nb}, ${exWrites.length - before} saved`);
+  await p.evaluate(() => flOpen(9201)); await sleep(700);
+  bx = await boxes();
+  row(bx.length === 1 && bx[0].x === '1', 'Exercise ticks: the free taster lesson has its box for a buyer outside the club', bx.map(b => b.x).join(', ') || 'no boxes');
+  // signed out: no boxes, no ticks
+  await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); }); await sleep(300);
+  const so = await p.evaluate(() => ({ box: !!document.getElementById('feBox'), note: LGExercises.rowNote(LGLessons.byId(9202) || { id: 9202, exercises: '11 to 13' }) }));
+  row(!so.box && !so.note, 'Exercise ticks: signed out, no boxes and no exercise count', `boxes ${so.box}, row note "${so.note}"`);
+  await p.evaluate(() => { renderHome(); switchTab('home'); });
+  for (const re of [/\/rest\/v1\/exercise_progress/, /\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+} catch (e) { row(false, 'Exercise tick checks', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
