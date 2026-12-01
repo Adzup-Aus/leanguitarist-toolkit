@@ -397,7 +397,7 @@ alter table public.practice_log drop constraint if exists practice_log_kind_ok;
 alter table public.practice_log add constraint practice_log_kind_ok
   check (kind in ('timer','tick','routine','drill','metronome','playalong','tuner','song','lesson'));
 
--- Check (the last line should show 2 tables, 6 functions, 5 policies, 4 holds):
+-- Check (the last line should show 2 tables, 6 functions, 6 policies, 4 holds):
 select
   (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('lessons','lesson_progress')) as tables,
   (select count(*) from pg_proc where proname in ('lessons_sync','lesson_play','lesson_skill','lesson_progress_save','lesson_hex_or','lesson_hex_bits')) as functions,
