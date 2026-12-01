@@ -1016,13 +1016,14 @@ try {
   let sh = await txt('#siBody');
   row((await gate()) && /One teacher check \$47/.test(sh) && /4 teacher checks \$159/.test(sh) && /Coaching Room \$637/.test(sh) && /Original sound for musicians/.test(sh) && /Charged in US dollars/.test(sh) && !/US\$|A\$/.test(sh), 'Teacher check: See the options opens the three offers and the Zoom guide', sh.slice(0, 120));
   const soon = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length);
-  row(soon === 3, 'Teacher check: with no buy links set, the three buttons read Opening soon', soon + ' of 3');
+  row(soon === 3, 'Teacher check: while the switch is off, the three buttons read Opening soon', soon + ' of 3');
   await p.evaluate(() => closeSignin());
-  await p.evaluate(() => { LGAssess.cfg.single.url = 'https://example.com/teacher-check'; LGAssess.cfg.pack.url = 'https://example.com/teacher-check-4'; LGAssess.cfg.gcr.url = 'https://example.com/coaching-room'; asOpen(); }); await sleep(200);
+  await p.evaluate(() => { LGAssess.cfg.live = true; LGAssess.cfg.gcr.url = 'https://example.com/coaching-room'; asOpen(); }); await sleep(200);
   const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
-  row(links.length === 3 && links.every(x => / _blank$/.test(x)), 'Teacher check: with buy links set, each button goes to its checkout in a new tab', links.join(' | '));
+  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
   await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
   row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
+  await p.evaluate(() => { LGAssess.cfg.live = false; LGAssess.cfg.gcr.url = null; });
 
   // the checkpoint lesson done: the checkpoint card with the three offers, and skip
   srvProg = [{ lesson_id: 9102, position_s: 0, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
@@ -1054,16 +1055,16 @@ try {
   member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
   sh = await txt('#siBody');
-  row(/Pause for one month/.test(sh) && /start again on \d+ \w+ 20\d\d, at \$19 a month/.test(sh) && /Cancel my membership/.test(sh), 'Cancel steps: Manage my membership opens the pause first, with cancel on the screen', sh.slice(0, 130));
+  row(/Pause for one month/.test(sh) && /restarts on \d+ \w+ 20\d\d at \$19 a month/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
   await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
   sh = await txt('#siBody');
-  row(/Level 1 practice pack \$12/.test(sh) && /Cancel my membership/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
-  await p.tap('#siBody button:has-text("Cancel my membership")'); await sleep(200);
+  row(/Level 1 practice pack \$12/.test(sh) && /No thanks, cancel my club/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
+  await p.tap('#siBody button:has-text("No thanks, cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
   await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
   row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
-  await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#siBody button:has-text("Cancel my membership")'); await sleep(150);
+  await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#siBody button:has-text("Cancel my club")'); await sleep(150);
   row(/Cancel my membership/.test(await txt('#siTitle')), 'Cancel steps: cancel straight from the pause step', await txt('#siTitle'));
   await p.evaluate(() => closeSignin());
   status = 'trial'; await signIn(); await p.evaluate(() => asManage()); await sleep(200);
@@ -1073,9 +1074,27 @@ try {
   const hasManage = /Manage my membership/.test(await txt('#siBody'));
   await p.evaluate(() => asManage()); await sleep(200); sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
   row(hasManage && /You've cancelled/.test(sh), 'Cancel steps: already cancelled says so', sh.slice(0, 80));
+  // switched on: pause and cancel go to n8n with the sign-in token, never the bare email alone
+  let leaveCalls = [];
+  await p.route(/webhook\/lea112-club-leave/, r => { held++; leaveCalls.push({ auth: r.request().headers()['authorization'] || '', body: r.request().postData() || '' }); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); });
+  status = 'active'; await signIn();
+  await p.evaluate(() => { LGAssess.cfg.live = true; sb.auth.getSession = async () => ({ data: { session: { access_token: 'as-test-token' } } }); asManage('pause'); }); await sleep(200);
+  await p.tap('#asLeave'); await sleep(500);
+  let lm = await txt('#asLeaveMsg');
+  row(leaveCalls.length === 1 && /Bearer as-test-token/.test(leaveCalls[0].auth) && /"choice":"pause"/.test(leaveCalls[0].body) && /pauses within 1 working day/.test(lm), 'Cancel steps: switched on, Pause my membership sends the request with the sign-in token', lm.slice(0, 80));
+  await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);
+  lm = await txt('#asLeaveMsg');
+  row(leaveCalls.length === 2 && /"choice":"cancel"/.test(leaveCalls[1].body) && /cancel your membership within 1 working day/.test(lm), 'Cancel steps: switched on, Cancel my membership sends the cancel', lm.slice(0, 80));
+  await p.unroute(/webhook\/lea112-club-leave/);
+  await p.route(/webhook\/lea112-club-leave/, r => { held++; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, body: MARK }); });
+  await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);
+  lm = await txt('#asLeaveMsg');
+  row(/didn't go through/.test(lm) && /info@leanguitarist\.com/.test(lm), 'Cancel steps: a refused request says so and gives the email', lm.slice(0, 80));
+  await p.unroute(/webhook\/lea112-club-leave/);
+  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; });
   member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
-  await p.evaluate(() => { closeSignin(); LGAssess.cfg.single.url = null; LGAssess.cfg.pack.url = null; LGAssess.cfg.gcr.url = null; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; LGAssess.cfg.gcr.url = null; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
 

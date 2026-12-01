@@ -13,12 +13,14 @@
 const AS_CFG={
   name:"Teacher check",
   minutes:45,
-  single:{price:"$47", url:null},        /* Joakim's GHL calendar, $47 taken at booking */
-  pack:{price:"$159", url:null},         /* 4 teacher checks, within 12 months */
-  gcr:{price:"$637", url:null},          /* The Guitar Coaching Room, 3 months */
-  practicePack:{price:"$12", url:null},  /* Level 1 practice pack, the cancel downsell */
-  pauseUrl:null,                         /* where a member pauses for a month */
-  cancelUrl:null,                        /* where a member cancels */
+  /* live: false keeps every buy, pause and cancel button on "Opening soon" or the email address.
+     Set true on Cliff's yes, once the GHL calendar is Active and payments are Live. */
+  live:false,
+  single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
+  pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
+  gcr:{price:"$637", url:null},          /* The Guitar Coaching Room, 3 months: no checkout or delivery yet */
+  practicePack:{price:"$12", url:"https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6"}, /* Level 1 practice pack */
+  leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
 };
@@ -44,7 +46,7 @@ const LGAssess=(()=>{
   function skip(c){ const a=skipped(); if(a.indexOf(c)<0) a.push(c); try{ localStorage.setItem(skipKey(),JSON.stringify(a)); }catch(_){} }
 
   function buy(o,label,cls){
-    return o.url?'<a class="btn as-btn'+(cls?" "+cls:"")+'" href="'+esc(String(o.url))+'" target="_blank" rel="noopener">'+label+'</a>'
+    return (AS_CFG.live&&o.url)?'<a class="btn as-btn'+(cls?" "+cls:"")+'" href="'+esc(String(o.url))+'" target="_blank" rel="noopener">'+label+'</a>'
       :'<button class="btn as-btn'+(cls?" "+cls:"")+'" type="button" disabled>Opening soon</button>';
   }
   function offers(){
@@ -117,8 +119,30 @@ const LGAssess=(()=>{
 
   /* ---------- the cancel steps ---------- */
   let manageStep="";
-  function plusMonth(d){ const x=new Date(d.getTime()); const day=x.getDate(); x.setMonth(x.getMonth()+1); if(x.getDate()<day) x.setDate(0); return x; }
-  function cancelBtn(){ return siBtn("Cancel my membership","asManage('cancel')","ghost"); }
+  /* Pause and cancel go to n8n with the member's sign-in token; n8n reads the email from the token. */
+  function leaveBtn(choice,label){
+    if(!AS_CFG.live||!AS_CFG.leaveUrl) return '<p class="as-usd">To '+(choice==="pause"?"pause":"cancel")+', email <span class="as-mail">'+esc(AS_CFG.help)+'</span> from the email you joined with.</p>';
+    return '<button class="btn sibtn as-btn" type="button" id="asLeave" onclick="asLeave(\''+choice+'\')">'+label+'</button><p class="as-usd" id="asLeaveMsg" role="status"></p>';
+  }
+  let leaving=false;
+  async function leave(choice){
+    if(leaving) return; leaving=true;
+    const b=document.getElementById("asLeave"), m=document.getElementById("asLeaveMsg");
+    if(b) b.disabled=true; if(m) m.textContent="Sending...";
+    try{
+      try{ if(window.LGOps) LGOps.logCost("club: "+choice,"n8n:call",1); }catch(_){}
+      const {data}=await sb.auth.getSession();
+      const tok=data&&data.session&&data.session.access_token; if(!tok) throw new Error("no session");
+      const r=await fetch(AS_CFG.leaveUrl,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:JSON.stringify({email:String((sbUser&&sbUser.email)||""),choice})});
+      if(!r.ok){ let t=""; try{ t=(await r.text()).slice(0,160); }catch(_){} throw new Error("leave "+r.status+" "+t); }
+      if(m) m.textContent=choice==="pause"?"Done. Your membership pauses within 1 working day. We'll email you if anything changes.":"Done. We cancel your membership within 1 working day. It stays open until the end of the time you've paid for.";
+      if(b) b.hidden=true;
+    }catch(e){
+      try{ if(window.LGOps) LGOps.logError("club: "+choice,e); }catch(_){}
+      if(m) m.innerHTML="That didn't go through. Try again, or email <span class=\"as-mail\">"+esc(AS_CFG.help)+"</span>.";
+      if(b) b.disabled=false;
+    }finally{ leaving=false; }
+  }
   function manage(step){
     const end=LGClub.endDate(), st=LGClub.status();
     if(!member()||!end){ manageStep=""; if(typeof showSignin==="function") showSignin("account"); return; }
@@ -130,13 +154,12 @@ const LGAssess=(()=>{
       return;
     }
     if(step==="pause"){
-      const back=clubDate(plusMonth(end));
+      const back=clubDate(new Date(Date.now()+32*864e5));
       sheet(head+'<h2 class="gateh" id="siTitle">Before you go</h2>'+
         '<p class="gatep">Busy month? Pause instead and keep your progress.</p>'+
-        '<div class="as-opt"><b>Pause for one month</b><p>No charge for a month. Your payments start again on '+esc(back)+', at $19 a month. Cancel any time before then.</p>'+
-        (AS_CFG.pauseUrl?'<a class="btn as-btn" href="'+esc(String(AS_CFG.pauseUrl))+'" target="_blank" rel="noopener">Pause my membership</a>'
-          :'<p class="as-usd">To pause, email <span class="as-mail">'+esc(AS_CFG.help)+'</span> and ask for a one-month pause.</p>')+'</div>'+
-        siBtn("No thanks","asManage('pack')","ghost")+cancelBtn());
+        '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts on '+esc(back)+' at $19 a month. Cancel any time before then.</p>'+
+        leaveBtn("pause","Pause my membership")+'</div>'+
+        siBtn("No thanks","asManage('pack')","ghost")+siBtn("Cancel my club","asManage('cancel')","ghost"));
       return;
     }
     if(step==="pack"){
@@ -144,14 +167,13 @@ const LGAssess=(()=>{
         '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b><span class="as-price">'+AS_CFG.practicePack.price+'</span></div>'+
         '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment.</p>'+
         buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p></div>'+
-        cancelBtn()+siBtn("Keep my membership","closeSignin()","ghost"));
+        siBtn("No thanks, cancel my club","asManage('cancel')","ghost")+siBtn("Keep my membership","closeSignin()","ghost"));
       return;
     }
     /* cancel */
     sheet(head+'<h2 class="gateh" id="siTitle">Cancel my membership</h2>'+
       '<p class="gatep">Your club lessons, weekly class and new training stay open until '+esc(clubDate(end))+', the end of the time you\'ve paid for. Your progress stays saved.</p>'+
-      (AS_CFG.cancelUrl?'<a class="btn sibtn as-btn" id="asCancelGo" href="'+esc(String(AS_CFG.cancelUrl))+'" target="_blank" rel="noopener">Cancel my membership</a>'
-        :'<p class="gatep">To cancel, email <span class="as-mail">'+esc(AS_CFG.help)+'</span> from the email you joined with.</p>')+
+      leaveBtn("cancel","Cancel my membership")+
       siBtn("Keep my membership","closeSignin()"));
   }
   function manageRedraw(){
@@ -160,10 +182,11 @@ const LGAssess=(()=>{
     manage(member()?manageStep:"");
   }
 
-  return { extras, refresh, open, manage, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, cfg:AS_CFG };
+  return { extras, refresh, open, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, cfg:AS_CFG };
 })();
 
 function asLessonExtras(l){ return LGAssess.extras(l); }
 function asOpen(){ LGAssess.open(); }
 function asSkip(c){ LGAssess.skip(c); }
 function asManage(step){ LGAssess.manage(step); }
+function asLeave(choice){ LGAssess.leave(choice); }
