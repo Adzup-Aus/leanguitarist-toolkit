@@ -14,8 +14,58 @@ const songKey=s=>s.title+"|"+s.artist+"|"+s.genre;
 function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),1400);}
 
 /* ============ AUDIO ============ */
+/* The iPhone silent switch. iOS Safari treats Web Audio as "ambient" sound by default,
+   so with the ringer switch on silent every strum, click and note plays nothing.
+   - iOS 16.4 and later: navigator.audioSession.type = "playback" makes the app's sound
+     count as media playback, which plays with the switch on silent (as music and video do).
+     While the tuner's microphone is open the type is "play-and-record" (what iOS picks
+     for a recording page anyway), then back to "playback".
+   - Older iPhones and iPads have no audioSession: a silent looping <audio> started inside
+     the same tap moves the page's sound to media playback. It is paused when the app is
+     left and started again by the next sound.
+   Android and desktop browsers have neither and are not touched. */
+const LGSound=(function(){
+  const as=navigator.audioSession;
+  const ua=navigator.userAgent||"";
+  const isIOS=/iP(hone|ad|od)/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  let recording=false, el=null;
+  function setType(t){ try{ if(as&&as.type!==t) as.type=t; }catch(e){} }
+  function silentWav(){
+    /* One second of silence: 8 kHz, 8-bit, mono (8-bit silence is the value 128). */
+    const n=8000, b=new Uint8Array(44+n), v=new DataView(b.buffer);
+    const str=(o,s)=>{ for(let i=0;i<s.length;i++) b[o+i]=s.charCodeAt(i); };
+    str(0,"RIFF"); v.setUint32(4,36+n,true); str(8,"WAVE"); str(12,"fmt ");
+    v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,8000,true); v.setUint32(28,8000,true); v.setUint16(32,1,true); v.setUint16(34,8,true);
+    str(36,"data"); v.setUint32(40,n,true); b.fill(128,44);
+    let s=""; for(let i=0;i<b.length;i++) s+=String.fromCharCode(b[i]);
+    return "data:audio/wav;base64,"+btoa(s);
+  }
+  function unlock(){
+    if(as){ setType(recording?"play-and-record":"playback"); return; }
+    if(!isIOS||document.hidden) return;
+    try{
+      if(!el){
+        el=document.createElement("audio");
+        el.setAttribute("playsinline",""); el.setAttribute("x-webkit-airplay","deny");
+        el.disableRemotePlayback=true; el.loop=true; el.preload="auto"; el.src=silentWav();
+      }
+      if(el.paused){ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }
+    }catch(e){}
+  }
+  setType("playback");   /* no gesture needed; plays nothing by itself */
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden&&el){ try{el.pause()}catch(e){} } });
+  return {
+    unlock,
+    /* mic.js calls this as the microphone opens and closes. */
+    recording(on){ recording=!!on; setType(recording?"play-and-record":"playback"); },
+    type:()=>as?as.type:(el&&!el.paused?"silent-audio":"none")
+  };
+})();
+
 let ctx, master, noiseBuf;
 function ensureAudio(){
+  LGSound.unlock();
   if(ctx) { if(ctx.state==="suspended") ctx.resume(); return; }
   const AC=window.AudioContext||window.webkitAudioContext;
   ctx=new AC();
