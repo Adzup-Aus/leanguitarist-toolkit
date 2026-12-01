@@ -250,6 +250,8 @@
         /* a weaker onset soon after a pick is part of it */
         if(pending && f.t-pending.t0<0.3 && (f.flux||0)<=pending.flux){ /* keep */ }
         else {
+          /* a stronger onset just after a weak one is the pick itself: the weak one was its start */
+          if(pending && f.t-pending.t0<0.3) pending=null;
           if(pending) judge(out); if(done) return out;
           let before=null, nb=0;
           for(let i=hist.length-1;i>=0&&nb<3;i--) if(hist[i].t<=f.t-0.03){ const sp=hist[i].spec; if(!before) before=Float32Array.from(sp); else for(let k=0;k<sp.length;k++) if(sp[k]>before[k]) before[k]=sp[k]; nb++; }

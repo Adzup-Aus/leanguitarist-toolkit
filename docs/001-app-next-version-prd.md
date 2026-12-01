@@ -74,6 +74,19 @@ https://claude.ai/artifact/WLmUPnbE5pZCb7MhrxWCTa (version 1.1).
 - **Running cost** (US$ a month, confirm at checkout): about 1.20 at 25 members, 3.90 at 100 and
   18.30 at 500, almost all Bunny Stream delivery; Supabase, Netlify and n8n add nothing.
 
+### The hands-free rule (Cliff, 2 December 2026)
+
+Cliff, 2 December 2026: "with things like switching from a change drill or any drill or exercise
+that we ask the user to go through, we can't ask them at the same time to tap on the screen as well
+because they are using both their hands to play the guitar."
+
+**No drill or exercise asks for a tap while the player has both hands on the guitar.** A tap is fine
+before playing starts (choosing a chord, pressing Start) and after it ends (reading a score). In
+between, starting, counting, stopping and moving to the next step happen by sound (the app hears the
+guitar, for example the first strum starts the drill's minute), by a count-in, or by themselves
+(a timer, the end of a song). Every new feature keeps to this rule; its "done means" test checks it.
+What F12 changed to meet it is in section 5c.
+
 ## 2. What is there now (main, commit dd24661)
 
 - One static file, `index.html` (about 1,000 lines), plus `sw.js`, `manifest.webmanifest` and
@@ -254,6 +267,73 @@ counting.
 - **Exercise ticks (FE).** The range comes from the lesson card's exercise field ("11 to 15", "206 to 209", a single "234", or a list); a code with a letter ("10a", "127A", "219.1") is one exercise. A lesson with no range shows no boxes. Rows are only the player's own.
 - **Tempo ladder (FM).** Target tempo from the lesson card (62 of the 70 lessons have one, per the course map). Start at the target minus 20 beats a minute, never under 40; step 5 on "Clean"; the best clean tempo is kept per exercise and never goes down unless the player resets it.
 - **Held until licensed:** besides the 4 commercial-song rows FL holds, "Smoke on the Water" (exercises 121 to 123) stays out of the library until licensed, like lessons 35 and 78 (parent session, 1 Dec 2026).
+
+## 5c. F12: hearing chords, and the hands-free changes
+
+Written by the F12 session (2 December 2026). Code: `js/hear.js` (the listening engine, the same
+code in the app and in the tests), `js/drill.js`, `js/chordcheck.js`, `js/handsfree.js`, small
+changes in `js/routine.js`, `js/strum.js`, `js/metronome.js`, `js/playalong.js`, `js/songmap.js`.
+Sound is worked out on the phone through `js/mic.js`; nothing is recorded, kept or sent.
+
+**How the app hears a chord.** About 50 times a second it looks at the last 0.17 s of sound, finds
+the clear notes between 75 and 2,000 Hz, and adds each to its note name (C, C#, D ... B). It
+compares that with each chord's expected sound: the notes of the chord shape in the chord library
+(`chordShape`), with their overtones. A new strum or pick is found when the sound rises in many
+frequency bands at once; steady noise (a fan, traffic) does not rise, so it does not count.
+
+**The drill, counting by ear (beta).** "Count by ear" is on unless the player picks "Count by
+tapping". Start asks for the microphone once, then the player's first strum of either chord starts
+the minute. A change counts when the other chord is heard for 5 looks in a row (about 0.1 s); a
+look that is not clearly one of the two chords (the moment of the change, a voice) is left out.
+The screen shows the two chords with the one heard lit, the sound level, and the changes heard.
+Without the microphone, or by choice, it counts by tapping as before (4 count-in clicks). A score
+counted by ear is saved with `by_ear: true` in its numbers.
+
+**The chord check (Tools, "Chord check").** The player holds a chord, presses Start once and picks
+each string from the thickest; the app follows by itself. For each pick it compares the sound just
+before and 0.2 to 0.5 s after it at the string's note and overtones: rings, muted (a short thud, or
+nothing that keeps ringing), or a wrong note (a different note that keeps ringing). The check
+starts on the first string that clearly rings; a quiet thud just before a string that rings marks
+the string passed over as muted. Then it says what to fix, naming the finger: its own finger for a
+fretted string, or the finger on the string beside it that may be leaning on it. A new pick after a
+result starts the check again. It warns when the room is noisy. Saved as a measurement (kind
+`chordcheck`, label the chord, numbers `{strings, rings, muted, wrong, missed}`); its minutes count
+as practice (`drill`).
+
+**How accurate it is (tested 2 December 2026, before a real guitar test).** No guitar was at hand,
+so every test used Joakim Groesvik's own recorded playing from the course videos (Dropbox, the
+Lean Guitarist Club course and training videos): his strums of G, C, D, E minor and A minor, and his
+single picked notes and muted strums. The test recordings are kept outside this public repository.
+The same code ran in Node on the recordings, and in Chrome through the app's real microphone path
+(Chrome's fake microphone playing the recording).
+
+| What | Result |
+|---|---|
+| Drill, Joakim's real change passages (exercise 173 to 175, two passes each) | G to E minor 7 of 7 changes; G to C 8 for 7 (the extra on his spoken count-in); G to A minor 9 for 7 or 8 |
+| Drill, 24 sequences per room spliced from his real strums (6 chord pairs, 1, 2 or 4 strums a chord, 0.6 to 1.2 s apart), exact truth | Changes counted right (about 610 true changes per room): quiet room 96%; a drummer 10 dB below the guitar 96%; one person talking close, 6 dB below 94%; people talking 10 dB below 90%; fan noise 15 dB below 88%; people talking as loud as the guitar 86% |
+| Chord check, 99 checks per room built from his real picked notes, a real muted thud or a note a fret off swapped in, exact truth | Quiet room: ringing strings called ringing 98%, muted strings found 82%, wrong notes flagged 73%, clean chords with every string right 14 of 15. Fan noise 20 and 12 dB below the picks: ringing 93% and 87%, muted found 77% and 74%. Talking or a drummer 15 dB below the picks: ringing 61% and 45%, muted found 64% and 69% |
+| In Chrome, through the microphone path | E2ETABLE |
+
+What this means: in a quiet room the drill's count is within a change or two a minute, and the
+chord check finds most muted strings. Talking or music close by makes the chord check unreliable
+(it says so on screen); the drill copes better. Both are marked beta until Cliff's test on a real
+guitar.
+
+**The hands-free changes (section 1, "The hands-free rule").** Every tap that was needed with the
+guitar in hand, and what replaced it:
+
+| Where | Before | Now |
+|---|---|---|
+| Chord drill | Tap once for every change | Counted by ear; the first strum starts the minute (tap mode stays as the fallback) |
+| Chord drill inside the routine | Tap "Start the 1-minute drill", then Start, then "Back to the routine" | After 1 minute of slow changes, 4 count-in clicks start the drill by itself, counted by ear; the routine comes back by itself 6 s after the score |
+| Routine, Tune up | Tap "Open the tuner" | The tuner opens by itself (microphone on) and closes when the step ends |
+| Routine, Strum | Tap "Hear it with the click" | Starts by itself with the click; stops when the step ends (as before) |
+| Routine, The song | Tap "Play along", then Play | Play-along opens on the day's song and starts after its count-in |
+| Routine, moving on | (already by itself) | Unchanged: each step moves on by itself; Pause, Next and Back stay for before and after |
+| Strum tab, Step | One step per tap | "Follow my strum": the picture moves on each strum it hears (no sound of its own); Step by tap stays for looking without the guitar |
+| Strum tab Play, metronome, play-along with the song map off | Ran until the player tapped Stop | Stop by themselves after 1, 3 (default) or 5 minutes, or Never, one setting for all three ("lg_stopafter") |
+| Play-along with the song map on, tuner | (already ends by itself, or listens) | Unchanged |
+| Chord check | (new) | One tap on Start, then it follows the picks and restarts on the next pick |
 
 ## 6. Build tracker
 
