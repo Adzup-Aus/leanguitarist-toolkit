@@ -54,7 +54,7 @@ const LGAssess=(()=>{
         '<p>'+AS_CFG.minutes+' minutes on Zoom. A teacher watches you play, answers your questions and gives you a plan for what to work on next.</p>'+
         buy(AS_CFG.single,"Book my teacher check")+'</div>'+
       '<div class="as-opt"><div class="as-row"><b>4 teacher checks</b><span class="as-price">'+AS_CFG.pack.price+'</span></div>'+
-        '<p>Use them any time within 12 months. Save $29. Unused checks refunded on request.</p>'+
+        '<p>Use them any time within 12 months. Save $29.</p>'+
         buy(AS_CFG.pack,"Get 4 teacher checks","ghost")+'</div>'+
       '<div class="as-opt"><div class="as-row"><b>The Guitar Coaching Room</b><span class="as-price">'+AS_CFG.gcr.price+'</span></div>'+
         '<p>13 weeks of live coaching in a group of 3: two 30-minute Zoom lessons with a teacher every week.</p>'+
