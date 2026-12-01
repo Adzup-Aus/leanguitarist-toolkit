@@ -144,6 +144,7 @@ starts every feature whose prerequisite features are already live. A session bui
 | SV | Strum picture (Cliff, 30 Nov 2026: idea 3 with Slow and Step, https://claude.ai/artifact/51iP2P71rjzAiuE65vjNLY): a pick seen over six strings that keeps moving like a strumming hand, crossing them down or up in each strum's own direction and touching them only on the pattern's strums (between two strums the same way it lifts over them) (faded "Miss: keep moving" on a miss, "chk" on a muted strum), with the 8 steps and "1 & 2 & 3 & 4 &" under it; My view or Mirror, right- or left-handed. On the Strum tab (opened by a pattern's Play, with Slow at half speed and Step, one step of the pattern per tap, misses included), under the chords in play-along, and in the metronome's strum along. Drawn from the same clock as the sound (`LGClock`); the Strum tab's Play moves onto it. Time played on the Strum tab and in play-along and the metronome goes to the practice log (`plAdd`) | On the preview at phone size: the pick crosses the strings when each strum is heard, at 50 and 130 bpm and after a speed change; misses pass over the strings; Slow halves the speed; Step moves one step per tap, misses included (a miss swings past the strings silently), and rests past the strings; Mirror and Left-handed move the neck; play-along and metronome pictures move with their sound; each Stop of a run of 1 second or more adds one practice entry (the practice log refuses shorter ones) and closing adds none; the click test passes |
 | SV2 | Strum picture, touching or in the air (Cliff, 30 Nov 2026: "it's hard to differentiate between which pick movements up or down are touching the string and which ones are not"; he chose option C, https://claude.ai/artifact/CS3zWA1ohaurEB86ApzLys): the SV picture becomes two views side by side with the pick at the same height in both. From above: the strings light red one after another as the pick strums through them; when the pick passes without touching (a miss, or coming back between two strums the same way) it turns white, grows and casts a shadow. From the side: the guitar's top is an edge and the strings a column of dots; a strum goes through the dots, a stroke in the air loops out away from them, with a fading trail. The caption is red on a strum and grey-blue in the air. Same places, buttons and settings as SV (Slow, Step, My view or Mirror, right- or left-handed; the side view sits on the side away from the neck) | On the preview at phone size: on every strum and chk the pick is against the strings and on every miss and every half-way return it is out in the air, in the pattern maths for all 6 patterns and in the drawn frames while playing; the side view swaps sides with Mirror; the Strum tab, play-along and metronome pictures show both views; the click test passes |
 | Later | Camera, as its own opt-in | After a privacy and legal check |
+| Later | Scales and arpeggios in play-along: a chord backing loop under a scale or arpeggio exercise, so "Practise this" on those lessons becomes more interactive than the metronome (FP, 1 Dec 2026). Also power chord shapes (E5, A5, D5, B5) in the chord library, so power chord lessons can open it | When play-along and the chord library next change |
 
 ### Waves
 
@@ -241,16 +242,27 @@ counting.
   `lesson_progress` keeps the last position so a lesson resumes. Minutes watched are logged with
   `plAdd("lesson", seconds)` so they count towards the streak.
 - **Today's lesson.** The first published course lesson, in order, that is not done.
-- **Practise this (FP).** From `lessons.practice_tool` and its setting. Today's mapping
-  (24 Nov 2026 titles): getting started 1, 2, 3, 4, 11 to the tuner, tap mode, metronome and
-  practice timer; picking 5 to 9, 79, 80 to the metronome; chord shapes 10, 14, 36, 44, 48, 59, 61
-  to the chord library set to that chord; chord changes 15, 37, 45, 46, 49, 50, 60, 62 to 66 to
-  the change drill (F6), and until F6 is live to the chord library; rhythm 12, 23, 30, 53 to 58,
-  67 to strum patterns (the strum coach F8 once live); reading 13, 16, 21, 22, 28, 29, 43 to their
-  printable sheet; scales 24 to 27, 68 to 73 and arpeggios 17 to 20, 38 to 42, 47, 51, 52, 74 to 77
-  to play-along at a slow speed; songs 31 to 35 and 78 to Songs and play-along (78 opens
-  "Knockin' on Heaven's Door").
+- **Practise this (FP).** From `lessons.practice_tool`, `practice_setting` and `practice_bpm`, filled
+  on the lesson cards (Baserow table 876, checked against this mapping 1 Dec 2026). The 24 Nov 2026
+  lesson numbers no longer match the cards, so the mapping is by lesson type: getting started (the
+  tuning lesson) to the tuner; picking, scales, arpeggios, Song Skill 1 and 2 and songs not in the
+  app's song list (Pretty Woman) to the metronome at the card's tempo, or 60 beats a minute when the
+  card has none (decided 1 Dec 2026 within the approved plan: play-along only plays a song from the
+  app's list, and no song fits a scale); chord shapes to the chord library set to the first chord it
+  can draw (power chords, which it cannot draw yet, open the metronome); chord changes to the change
+  drill (F6) on the first of its pairs the lesson names, else the chord library; rhythm to the strum
+  pattern named on the card, else the Strum tab (the strum coach F8 once live); reading to its
+  printable sheet; play-along only for songs already in the app's list (for example "Knockin' on
+  Heaven's Door", while it is not held). A lesson with no practice tool shows no button.
 - **Printables.** A private Supabase storage folder, opened with a signed link for members only.
+  Built in FP (`docs/sql/005-fp-printables.sql`): bucket `printables`; a lesson's pages cut from the
+  G4 Senior Level 1 book (S1_210129.pdf, the printed page is the PDF page minus 2), one file per
+  "Book pages" value, at `g4-s1/p<first>[-<last>].pdf`, every page carrying the book's own
+  "© G4 GUITAR METHOD 2021" line (Cliff's yes, 1 Dec 2026: "Yeah, I agree with your
+  recommendation"); the 8 club stage practice sheets at `stages/stage-<n>.pdf`. `printable_path`
+  follows `book_pages` by trigger and holds only the storage path. The storage policy lets a club
+  member read every file and any buyer read the free taster lesson's pages; the app asks storage
+  for a link signed for 10 minutes, so a non-member is refused by the database, not the screen.
 - **Exercise ticks (FE).** The range comes from the lesson card's exercise field ("11 to 15", "206 to 209", a single "234", or a list); a code with a letter ("10a", "127A", "219.1") is one exercise. A lesson with no range shows no boxes. Rows are only the player's own.
 - **Tempo ladder (FM).** Target tempo from the lesson card (62 of the 70 lessons have one, per the course map). Start at the target minus 20 beats a minute, never under 40; step 5 on "Clean"; the best clean tempo is kept per exercise and never goes down unless the player resets it.
 - **Held until licensed:** besides the 4 commercial-song rows FL holds, "Smoke on the Water" (exercises 121 to 123) stays out of the library until licensed, like lessons 35 and 78 (parent session, 1 Dec 2026).

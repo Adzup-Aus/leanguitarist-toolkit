@@ -1,0 +1,11 @@
+/* FP: "Practise this", the book pages and the stage practice sheets (js/fp.js). */
+.fp-box{display:flex;flex-direction:column;gap:8px}
+.fp-go,.fp-pages{width:100%;justify-content:center;text-align:center}
+.fp-what{display:block;text-align:center;color:var(--muted);font-size:12.5px;margin-top:-2px}
+.fp-note{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
+.fp-stages summary{cursor:pointer;list-style:none}
+.fp-stages summary::-webkit-details-marker{display:none}
+.fp-stages summary b{display:block;font-size:15px}
+.fp-stages summary small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.fp-stages[open] summary{margin-bottom:10px}
+.fp-stage{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin-bottom:8px;color:var(--ink);font:inherit}
