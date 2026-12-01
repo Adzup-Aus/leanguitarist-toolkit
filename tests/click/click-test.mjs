@@ -857,12 +857,14 @@ try {
   // saves go through public.lesson_progress_save(): answered here the way the database merges them
   await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
     held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
-    writes.push({ m: 'RPC', body: { lesson_id: b.p_lesson, mark: b.p_mark, seen: b.p_seen } });
-    let row = srvProg.find(x => x.lesson_id === b.p_lesson); if (!row) { row = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null }; srvProg.push(row); }
+    writes.push({ m: 'RPC', body: { lesson_id: b.p_lesson, mark: b.p_mark, seen: b.p_seen, rev: b.p_rev } });
+    let row = srvProg.find(x => x.lesson_id === b.p_lesson); if (!row) { row = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null, rev: 0 }; srvProg.push(row); }
     const or = (a, c) => { let o = ''; for (let i = 0; i < Math.max(a.length, c.length); i++) o += (parseInt(a[i] || '0', 16) | parseInt(c[i] || '0', 16)).toString(16); return o; };
-    row.position_s = b.p_position || 0; row.seen = b.p_mark === 'undo' ? '' : or(row.seen || '', b.p_seen || '');
-    if (b.p_mark === 'undo') row.done_at = null; else if (b.p_mark === 'done' || b.p_mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+    // a save built before an undo made elsewhere (an older revision) adds no seconds and no automatic tick
+    const stale = (b.p_rev || 0) < (row.rev || 0), mark = stale && b.p_mark === 'auto' ? null : b.p_mark;
+    row.position_s = b.p_position || 0; row.seen = mark === 'undo' ? '' : or(row.seen || '', stale ? '' : (b.p_seen || ''));
+    if (mark === 'undo') { row.done_at = null; row.rev = (row.rev || 0) + 1; } else if (mark === 'done' || mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, { rev: row.rev || 0, stale })) });
   });
   await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
@@ -872,8 +874,13 @@ try {
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const tab = () => p.evaluate(() => (document.querySelector('.tab.active') || {}).id);
 
-  // a buyer outside the club (the app needs sign-in since the gate, so there is no signed-out library)
-  member = false; await signIn(); await p.evaluate(() => switchTab('lessons')); await sleep(300);
+  // signed out: the gate, not the library; then signed in as a buyer outside the club, the library
+  const so = await p.evaluate(async () => { sbUser = null; accessOk = false; optedOut = true; requireSignin(); switchTab('lessons'); await new Promise(r => setTimeout(r, 300));
+    const g = document.getElementById('loginGate'); return { gate: !!g && g.style.display === 'flex', shown: getComputedStyle(document.getElementById('t-lessons')).visibility !== 'hidden' && !document.getElementById('t-lessons').closest('[inert]') }; });
+  row(so.gate && !so.shown, 'Lessons: signed out, the sign-in gate shows and the library stays behind it', `gate ${so.gate}, library reachable ${so.shown}`);
+  member = false; await signIn(); await p.evaluate(() => { optedOut = false; closeSignin(); switchTab('lessons'); }); await sleep(300);
+  const si = await p.evaluate(() => ({ gate: document.getElementById('loginGate').style.display === 'flex', tab: (document.querySelector('.tab.active') || {}).id }));
+  row(!si.gate && si.tab === 't-lessons', 'Lessons: after signing in as a buyer outside the club, the gate closes on the library', `gate ${si.gate}, ${si.tab}`);
   let t = await txt('#t-lessons');
   row(/3 lessons/.test(t) && /Level 1/.test(t) && /Level 2/.test(t) && /Join the Lean Guitarist Club/.test(t) && /Lesson 1 is free to try/.test(t), 'Lessons: buyer outside the club, titles by level with the club card and "Lesson 1 is free to try"', t.slice(0, 120));
   await p.evaluate(() => flOpen(9002)); await sleep(500);
@@ -946,6 +953,21 @@ try {
   await p.evaluate(async () => { await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
   const seek = await p.evaluate(() => window.__flSeek);
   row(seek === 30, 'Lessons: a lesson resumes where the player got to', 'player moved to ' + seek + ' s');
+  // undone on another device while this one still holds the whole lesson: it does not tick again
+  await p.evaluate(() => switchTab('lessons'));
+  const r2 = srvProg.find(x => x.lesson_id === 9002); r2.done_at = null; r2.seen = ''; r2.rev = (r2.rev || 0) + 1;
+  await p.evaluate(async () => { flOpen(9002); await new Promise(r => setTimeout(r, 600)); const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 50; s <= 56; s++) LGLessons._onTime(s, 60); await LGLessons.loadProg(true); });
+  await sleep(500);
+  const ud = await p.evaluate(() => ({ done: LGLessons.isDone(9002), share: LGLessons.share(9002, 60) })); const r2b = srvProg.find(x => x.lesson_id === 9002);
+  row(!ud.done && !r2b.done_at && ud.share < 0.9, 'Lessons: an undo made on another device sticks (this device\'s older seconds do not tick it again)', `here done ${ud.done}, ${Math.round(ud.share * 100)}% watched; account done ${!!r2b.done_at}`);
+  // an unfinished lesson paused near its end resumes there; a finished one starts again
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 55, seen: '', watched_s: 0, done_at: null, rev: 0, updated_at: iso(0) }]);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
+  const s55 = await p.evaluate(() => window.__flSeek);
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 55, seen: '', watched_s: 0, done_at: iso(-1000), rev: 0, updated_at: iso(0) }]);
+  await p.evaluate(async () => { switchTab('lessons'); await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
+  const s55d = await p.evaluate(() => window.__flSeek);
+  row(s55 === 55 && s55d == null, 'Lessons: an unfinished lesson paused near its end resumes there; a finished one starts from the beginning', `unfinished moved to ${s55} s, finished ${s55d == null ? 'from the start' : 'moved to ' + s55d + ' s'}`);
   // the membership ends while the lesson screen is open: the player goes, the card comes
   member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club/.test(await txt('#t-lesson')), 'Lessons: membership ends while watching, the lesson locks', (await txt('#t-lesson')).slice(0, 70));

@@ -52,8 +52,14 @@ grant select (id, shelf, course_order, position, level, skill, title, exercises,
   skill_level, app_tools, practice_tool, practice_setting, practice_bpm, book_pages, printable_path,
   published, free, updated_at) on public.lessons to authenticated;
 grant all on public.lessons to service_role;
+-- Signed out reads the titles; signed in, only an account on the buyer list reads the lessons
+-- (with their details), so a signed-in account that is not a buyer reads none.
 drop policy if exists "lessons: read published" on public.lessons;
-create policy "lessons: read published" on public.lessons for select to anon, authenticated using (published);
+drop policy if exists "lessons: read titles signed out" on public.lessons;
+drop policy if exists "lessons: read published, buyers" on public.lessons;
+create policy "lessons: read titles signed out" on public.lessons for select to anon using (published);
+create policy "lessons: read published, buyers" on public.lessons for select to authenticated
+  using (published and public.is_buyer());
 
 -- The video ids, never readable by players.
 create table if not exists private.lesson_videos (
@@ -227,18 +233,20 @@ create table if not exists public.lesson_progress (
   watched_s integer not null default 0,   -- seconds watched (bits set in seen)
   done_at timestamptz,                    -- ticked done (90% watched, or by hand); null = not done
   updated_at timestamptz not null default now(),
+  rev integer not null default 0,          -- goes up by one on every undo; saves from before it are not merged
   primary key (user_id, lesson_id),
   constraint lesson_progress_pos_ok check (position_s between 0 and 21600),
   constraint lesson_progress_seen_ok check (length(seen) <= 5400 and seen ~ '^[0-9a-f]*$'),
   constraint lesson_progress_watched_ok check (watched_s between 0 and 21600)
 );
+alter table public.lesson_progress add column if not exists rev integer not null default 0;
 alter table public.lesson_progress drop constraint if exists lesson_progress_seen_ok;
 alter table public.lesson_progress add constraint lesson_progress_seen_ok check (length(seen) <= 5400 and seen ~ '^[0-9a-f]*$');
 alter table public.lesson_progress enable row level security;
 revoke all on public.lesson_progress from anon, authenticated;
 grant select, delete on public.lesson_progress to authenticated;
-grant insert (user_id, lesson_id, position_s, seen, watched_s, done_at, updated_at) on public.lesson_progress to authenticated;
-grant update (position_s, seen, watched_s, done_at, updated_at) on public.lesson_progress to authenticated;
+grant insert (user_id, lesson_id, position_s, seen, watched_s, done_at, updated_at, rev) on public.lesson_progress to authenticated;
+grant update (position_s, seen, watched_s, done_at, updated_at, rev) on public.lesson_progress to authenticated;
 grant all on public.lesson_progress to service_role;
 drop policy if exists "lesson_progress: read own" on public.lesson_progress;
 drop policy if exists "lesson_progress: add own" on public.lesson_progress;
@@ -288,40 +296,55 @@ $$;
 -- except that when the joined seconds reach 90% of the lesson's length it is ticked here (so two
 -- devices that each watched part of it tick it together).
 -- Runs as the player, so the table's own rules (own rows, buyers only) apply.
-create or replace function public.lesson_progress_save(p_lesson integer, p_seen text, p_position integer, p_mark text)
+-- p_rev is the revision the device's record was built on (from its last read or save). An undo
+-- clears the seconds and the tick and raises the revision. A save from an older revision (a
+-- device that still holds the seconds from before the undo) adds no seconds and no automatic
+-- tick, so the undo sticks; a by-hand "done" or "undo" is still applied, as the player pressed it
+-- then. The answer carries the stored record, its revision and stale:true, so that device refreshes.
+drop function if exists public.lesson_progress_save(integer, text, integer, text);
+create or replace function public.lesson_progress_save(p_lesson integer, p_seen text, p_position integer, p_mark text, p_rev integer default 0)
 returns jsonb
 language plpgsql
 security invoker
 set search_path = public
 as $$
-declare r public.lesson_progress; v_need integer;
+declare r public.lesson_progress; v_need integer; v_rev integer; v_stale boolean := false; v_seen text; v_mark text := p_mark;
 begin
   if p_mark is not null and p_mark not in ('done', 'auto', 'undo') then raise exception 'lesson_progress_save: unknown mark %', p_mark; end if;
   if coalesce(p_seen, '') !~ '^[0-9a-f]*$' or length(coalesce(p_seen, '')) > 5400 then raise exception 'lesson_progress_save: bad seen'; end if;
-  insert into public.lesson_progress as lp (user_id, lesson_id, position_s, seen, watched_s, done_at, updated_at)
+  select lp.rev into v_rev from public.lesson_progress lp where lp.user_id = auth.uid() and lp.lesson_id = p_lesson for update;
+  v_seen := coalesce(p_seen, '');
+  if v_rev is not null and coalesce(p_rev, 0) < v_rev then
+    v_stale := true; v_seen := '';
+    if v_mark = 'auto' then v_mark := null; end if;
+  end if;
+  insert into public.lesson_progress as lp (user_id, lesson_id, position_s, seen, watched_s, done_at, updated_at, rev)
   values (auth.uid(), p_lesson, greatest(0, least(21600, coalesce(p_position, 0))),
-          case when p_mark = 'undo' then '' else coalesce(p_seen, '') end,
-          least(21600, case when p_mark = 'undo' then 0 else public.lesson_hex_bits(p_seen) end),
-          case when p_mark in ('done', 'auto') then now() end, now())
+          case when v_mark = 'undo' then '' else v_seen end,
+          least(21600, case when v_mark = 'undo' then 0 else public.lesson_hex_bits(v_seen) end),
+          case when v_mark in ('done', 'auto') then now() end, now(), case when v_mark = 'undo' then 1 else 0 end)
   on conflict (user_id, lesson_id) do update set
     position_s = excluded.position_s,
-    seen = case when p_mark = 'undo' then '' else public.lesson_hex_or(lp.seen, excluded.seen) end,
-    watched_s = least(21600, case when p_mark = 'undo' then 0 else public.lesson_hex_bits(public.lesson_hex_or(lp.seen, excluded.seen)) end),
-    done_at = case when p_mark = 'undo' then null when p_mark in ('done', 'auto') then coalesce(lp.done_at, now()) else lp.done_at end,
+    seen = case when v_mark = 'undo' then '' else public.lesson_hex_or(lp.seen, v_seen) end,
+    watched_s = least(21600, case when v_mark = 'undo' then 0 else public.lesson_hex_bits(public.lesson_hex_or(lp.seen, v_seen)) end),
+    done_at = case when v_mark = 'undo' then null when v_mark in ('done', 'auto') then coalesce(lp.done_at, now()) else lp.done_at end,
+    rev = case when v_mark = 'undo' then lp.rev + 1 else lp.rev end,
     updated_at = now()
   returning * into r;
-  -- 90% of the lesson's seconds watched, from every device together: ticked (never after an undo in this same save)
-  if r.done_at is null and coalesce(p_mark, '') <> 'undo' then
+  -- 90% of the lesson's seconds watched, from every device together on this revision: ticked
+  -- (never after an undo in this same save, never from a save of an older revision)
+  if r.done_at is null and coalesce(v_mark, '') <> 'undo' and not v_stale then
     select ceil(0.9 * l.seconds)::integer into v_need from public.lessons l where l.id = p_lesson and l.seconds > 0;
     if v_need is not null and r.watched_s >= v_need then
       update public.lesson_progress set done_at = now() where user_id = r.user_id and lesson_id = r.lesson_id returning * into r;
     end if;
   end if;
-  return jsonb_build_object('lesson_id', r.lesson_id, 'position_s', r.position_s, 'seen', r.seen, 'watched_s', r.watched_s, 'done_at', r.done_at);
+  return jsonb_build_object('lesson_id', r.lesson_id, 'position_s', r.position_s, 'seen', r.seen, 'watched_s', r.watched_s,
+    'done_at', r.done_at, 'rev', r.rev, 'stale', v_stale);
 end;
 $$;
-revoke all on function public.lesson_progress_save(integer, text, integer, text) from public, anon;
-grant execute on function public.lesson_progress_save(integer, text, integer, text) to authenticated;
+revoke all on function public.lesson_progress_save(integer, text, integer, text, integer) from public, anon;
+grant execute on function public.lesson_progress_save(integer, text, integer, text, integer) to authenticated;
 grant execute on function public.lesson_hex_or(text, text), public.lesson_hex_bits(text) to authenticated;
 
 -- ---------------------------------------------------------------- the player address

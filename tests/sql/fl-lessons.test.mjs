@@ -64,6 +64,8 @@ const U = n => '00000000-0000-0000-0000-00000000000' + n;
 await db.exec(`insert into auth.users values ('${U(1)}'),('${U(2)}'),('${U(3)}'),('${U(4)}');
  insert into public.access values ('member@x.com', now() + interval '7 days', 'trial'), ('buyer@x.com', null, null), ('lapsed@x.com', now() - interval '1 minute', 'cancelled');`);
 const member = { role: 'authenticated', sub: U(1), email: 'member@x.com' }, buyer = { role: 'authenticated', sub: U(2), email: 'buyer@x.com' }, lapsed = { role: 'authenticated', sub: U(3), email: 'lapsed@x.com' }, stranger = { role: 'authenticated', sub: U(4), email: 'nobody@x.com' };
+ok((await as(buyer, `select summary, chords from public.lessons where published`)).length > 0, 'a signed-in buyer reads the lesson details');
+ok((await as(stranger, `select title, summary from public.lessons`)).length === 0, 'signed in but not on the buyer list: reads no lessons, no details');
 const other = lv.find(x => x.position === 5);
 const otherId = (await q(`select id from public.lessons where position = 5 and shelf='course'`))[0].id;
 const play = async (who, id) => (await as(who, `select public.lesson_play($1) as r`, [id]))[0].r;
@@ -94,21 +96,25 @@ try { err = null; await as(buyer, `insert into public.lesson_progress (user_id, 
 try { err = null; await as(stranger, `insert into public.lesson_progress (user_id, lesson_id) values ($1, $2)`, [U(4), otherId]); } catch (x) { err = x.message; } ok(!!err, 'not on the buyer list: cannot save', err);
 const up = await as(buyer, `update public.lesson_progress set done_at = null where user_id = $1 returning 1`, [U(1)]); ok(up.length === 0, 'cannot change another player\'s row');
 // saving through lesson_progress_save: seconds are joined, the done date changes only on a mark
-const sv = async (who, id, seen, pos, mark) => (await as(who, `select public.lesson_progress_save($1, $2, $3, $4) as r`, [id, seen, pos, mark]))[0].r;
+const sv = async (who, id, seen, pos, mark, rev = 0) => (await as(who, `select public.lesson_progress_save($1, $2, $3, $4, $5) as r`, [id, seen, pos, mark, rev]))[0].r;
 const L2 = (await q(`select id from public.lessons where position = 6 and shelf='course'`))[0].id;
 let r = await sv(member, L2, 'f0', 8, null); ok(r.seen === 'f0' && r.watched_s === 4 && r.done_at === null, 'save: first device saves seconds 4 to 7', JSON.stringify(r));
 r = await sv(member, L2, '0f', 4, null); ok(r.seen === 'ff' && r.watched_s === 8, 'save: a second device saving seconds 0 to 3 at the same time keeps both', JSON.stringify(r));
 r = await sv(member, L2, '', 4, 'auto'); const d1 = r.done_at; ok(!!d1, 'save: 90% watched ticks it', String(d1));
 r = await sv(member, L2, 'ff', 9, null); ok(r.done_at === d1, 'save: a plain save from a device that missed the tick keeps the tick', String(r.done_at));
 r = await sv(member, L2, 'ff', 9, 'undo'); ok(r.done_at === null && r.seen === '' && r.watched_s === 0, 'save: undo clears the tick and the seconds watched', JSON.stringify(r));
-r = await sv(member, L2, '0f', 9, null); ok(r.done_at === null, 'save: a stale plain save after an undo does not bring the tick back', String(r.done_at));
+r = await sv(member, L2, '0f', 9, null); ok(r.done_at === null && r.rev === 1 && r.stale === true && r.watched_s === 0, 'save: a stale plain save after an undo does not bring the tick back, nor its seconds', JSON.stringify(r));
 // two devices that each watched part of a lesson: the joined seconds reach 90% and the database ticks it
 const L3 = (await q(`select id, seconds from public.lessons where position = 7 and shelf='course'`))[0];
 const half = n => { let h = ''; for (let i = 0; i < Math.ceil(L3.seconds / 4); i++) h += 'f'; return h; };
 const bitsTo = (from, to) => { const a = new Array(Math.ceil(L3.seconds / 4)).fill(0); for (let i = from; i < to; i++) a[i >> 2] |= 1 << (i & 3); return a.map(x => x.toString(16)).join(''); };
 r = await sv(member, L3.id, bitsTo(0, Math.floor(L3.seconds * 0.5)), 10, null); ok(r.done_at === null, 'save: device A watched the first half, not done yet', r.watched_s + ' of ' + L3.seconds + ' s');
 r = await sv(member, L3.id, bitsTo(Math.floor(L3.seconds * 0.5), L3.seconds), 10, null); ok(!!r.done_at && r.watched_s >= Math.ceil(0.9 * L3.seconds), 'save: device B watched the second half, the joined seconds tick it with no mark', r.watched_s + ' of ' + L3.seconds + ' s, done ' + String(r.done_at).slice(0, 16));
-r = await sv(member, L3.id, '', 10, 'undo'); ok(r.done_at === null && r.watched_s === 0, 'save: undo still clears it', JSON.stringify(r));
+r = await sv(member, L3.id, '', 10, 'undo'); ok(r.done_at === null && r.watched_s === 0 && r.rev === 1, 'save: undo still clears it and raises the revision', JSON.stringify(r));
+r = await sv(member, L3.id, bitsTo(0, L3.seconds), 10, null, 0); ok(r.done_at === null && r.watched_s === 0 && r.stale === true, 'save: another device still holding the whole lesson from before the undo does not tick it again', JSON.stringify(r));
+r = await sv(member, L3.id, bitsTo(0, L3.seconds), 10, 'auto', 0); ok(r.done_at === null && r.watched_s === 0, 'save: nor does its automatic tick', JSON.stringify(r));
+r = await sv(member, L3.id, bitsTo(0, L3.seconds), 10, null, 1); ok(!!r.done_at && r.stale === false, 'save: seconds watched again after the undo (this revision) tick it again', r.watched_s + ' of ' + L3.seconds + ' s');
+r = await sv(member, L3.id, '', 10, 'undo', 1); r = await sv(member, L3.id, '', 10, 'done', 0); ok(!!r.done_at && r.rev === 2, 'save: Mark as done pressed on a device behind the undo is still applied', JSON.stringify(r));
 await sv(buyer, L2, 'ff', 1, 'done'); const mine = (await q(`select done_at from public.lesson_progress where user_id = $1 and lesson_id = $2`, [U(1), L2]))[0];
 ok(mine.done_at === null, 'save: another player\'s save goes to their own row only', 'member row still not done');
 try { err = null; await sv(stranger, L2, 'ff', 1, 'done'); } catch (x) { err = x.message; } ok(!!err, 'save: not on the buyer list cannot save', err);

@@ -79,15 +79,19 @@ const LGLessons=(()=>{
     progLoading=(async()=>{
       cost("lessons: read progress");
       try{
-        const {data,error}=await sb.from("lesson_progress").select("lesson_id,position_s,seen,watched_s,done_at,updated_at");
+        const {data,error}=await sb.from("lesson_progress").select("lesson_id,position_s,seen,watched_s,done_at,updated_at,rev");
         if(error) throw error;
         if(uid()!==u) return prog;
         lastProg=Date.now();
         const got={};
         (data||[]).forEach(r=>{ got[r.lesson_id]=r; });
         /* keep what this device has not saved yet; take the account's copy for everything else */
-        Object.keys(prog).forEach(id=>{ const p=prog[id]; if(p&&p.dirty){ const r=got[id]||{}; got[id]=Object.assign({},p,{seen:p.mark==="undo"?p.seen:orHex(p.seen,r.seen), done_at:p.mark?p.done_at:(r.done_at||null)}); } });
-        Object.keys(got).forEach(id=>{ const r=got[id]; got[id]={position_s:r.position_s||0, seen:r.seen||"", watched_s:r.watched_s||0, done_at:r.done_at||null, dirty:!!r.dirty, mark:r.mark||null}; });
+        Object.keys(prog).forEach(id=>{ const p=prog[id]; if(p&&p.dirty){ const r=got[id]||{};
+          /* undone on another device since this device's record was built: its seconds and its
+             automatic tick are dropped, a by-hand Mark as done or undo is kept */
+          if((r.rev||0)>(p.rev||0)){ const hand=p.mark==="done"||p.mark==="undo"; got[id]=Object.assign({},r,{position_s:p.position_s, done_at:hand?p.done_at:(r.done_at||null), dirty:hand, mark:hand?p.mark:null}); }
+          else got[id]=Object.assign({},p,{seen:p.mark==="undo"?p.seen:orHex(p.seen,r.seen), done_at:p.mark?p.done_at:(r.done_at||null), rev:r.rev||p.rev||0}); } });
+        Object.keys(got).forEach(id=>{ const r=got[id]; got[id]={position_s:r.position_s||0, seen:r.seen||"", watched_s:r.watched_s||0, done_at:r.done_at||null, dirty:!!r.dirty, mark:r.mark||null, rev:r.rev||0}; });
         const doneBefore=doneKey(), first=progLoadedFor!==u;
         prog=got; progKeep(); progLoadedFor=u;
         /* Home's Today's lesson waits for this, so it is drawn when progress first arrives for this
@@ -125,18 +129,22 @@ const LGLessons=(()=>{
     const snap=JSON.parse(JSON.stringify(mine));
     cost("lessons: save progress");
     try{
-      const {data,error}=await sb.rpc("lesson_progress_save",{p_lesson:id, p_seen:snap.seen||"", p_position:Math.max(0,Math.min(21600,Math.round(snap.position_s||0))), p_mark:snap.mark||null});
+      const {data,error}=await sb.rpc("lesson_progress_save",{p_lesson:id, p_seen:snap.seen||"", p_position:Math.max(0,Math.min(21600,Math.round(snap.position_s||0))), p_mark:snap.mark||null, p_rev:snap.rev||0});
       if(error) throw error;
       if(uid()!==u||!data) return false;
       const now=prog[id]||{};
       const same=JSON.stringify(now)===JSON.stringify(snap);
       const mark=now.mark===snap.mark?null:now.mark; /* a mark is sent once */
       /* anything that changed while the save was on its way stays waiting for the next one */
-      prog[id]=same?{position_s:data.position_s||0, seen:data.seen||"", watched_s:data.watched_s||0, done_at:data.done_at||null, dirty:false, mark:null}
-        :Object.assign({},now,{seen:mark==="undo"?now.seen:orHex(data.seen,now.seen), done_at:mark?now.done_at:(data.done_at||null), watched_s:data.watched_s||0, dirty:true, mark});
+      const rev=data.rev||0, stored={position_s:data.position_s||0, seen:data.seen||"", watched_s:data.watched_s||0, done_at:data.done_at||null, dirty:false, mark:null, rev};
+      /* saved from before an undo made on another device: take the account's record (a later
+         by-hand mark still goes) */
+      if(data.stale) prog[id]=(mark==="done"||mark==="undo")?Object.assign(stored,{done_at:now.done_at, dirty:true, mark}):stored;
+      else prog[id]=same?stored
+        :Object.assign({},now,{seen:mark==="undo"?now.seen:orHex(data.seen,now.seen), done_at:mark?now.done_at:(data.done_at||null), watched_s:data.watched_s||0, dirty:true, mark, rev});
       progKeep();
       if(!!(snap.done_at)!==!!(prog[id].done_at)){ redraw(); if(typeof renderHome==="function") renderHome(); } /* e.g. ticked by the database from two devices' seconds */
-      if(!same) setTimeout(()=>save(id),0);
+      if(prog[id].dirty) setTimeout(()=>save(id),0);
       return true;
     }catch(e){ if(!missingTable(e)) err("lessons: save progress",e); return false; }
   }
@@ -227,10 +235,11 @@ const LGLessons=(()=>{
       pl.on("ready",async()=>{
         if(cur!==me) return;
         /* resume from the account's position, so a fresh device waits for it first. Under 5 s
-           starts at the beginning; within the last 10 s it starts again, as the lesson was finished. */
+           starts at the beginning; a lesson ticked done whose position is in its last 10 s starts
+           again; an unfinished lesson always resumes where it got to. */
         if(signedIn() && progLoadedFor!==uid()) { try{ await loadProg(true); }catch(_){} if(cur!==me) return; }
         const at=p(id).position_s||0, d=me.dur||l.seconds||0;
-        if(at>5 && (!d || at<d-10)) try{ pl.setCurrentTime(at); }catch(_){}
+        if(at>5 && (!d || at<d-10 || !isDone(id))) try{ pl.setCurrentTime(at); }catch(_){}
         pl.on("timeupdate",t=>{ if(cur===me) onTime(Number(t&&t.seconds)||0, Number(t&&t.duration)||0); });
         pl.on("play",()=>{ if(cur===me){ me.playing=true; me.last=null; } });
         pl.on("pause",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; } });
