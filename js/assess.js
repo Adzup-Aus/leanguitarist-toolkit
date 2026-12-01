@@ -93,7 +93,9 @@ const LGAssess=(()=>{
   function refresh(){
     const s=document.getElementById("asSlot"); if(!s||slotLesson==null||typeof LGLessons==="undefined") return;
     const h=slotHtml(LGLessons.byId(slotLesson));
-    if(s.innerHTML!==h) s.innerHTML=h;
+    // compare with what was last written, not innerHTML: the browser writes some markup back differently
+    // (disabled becomes disabled=""), and a mismatch would redraw forever under the watcher below
+    if(s.__as!==h){ s.__as=h; s.innerHTML=h; }
   }
   /* The lesson ticks itself done without redrawing the screen: its meter changes, so watch that. */
   let mo=null;

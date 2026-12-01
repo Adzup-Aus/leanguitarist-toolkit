@@ -451,6 +451,7 @@ try {
 allSigned.push(out);
 
 // ---------- 3. the metronome does what its buttons say ----------
+if (process.env.CT_PROGRESS) console.error('[section 3: metronome]', Math.round((Date.now() - t0) / 1000), 's');
 // (from the F5 fix live test, 25 Nov 2026: tempo maths, two-finger hold, tap tempo, beats, strum)
 try {
   await fresh(page);
@@ -709,6 +710,7 @@ try {
   row(m1 === m0 + 1 && m2 === m1, 'Metronome: Stop logs the time as practice, closing adds nothing', `practice entries ${m0} -> ${m1}, after closing ${m2}`);
 } catch (e) { row(false, 'Strum picture checks', String(e.message || e).split('\n')[0]); }
 // ---------- 4. the Lean Guitarist Club lock (FC) ----------
+if (process.env.CT_PROGRESS) console.error('[section 4: club lock]', Math.round((Date.now() - t0) / 1000), 's');
 // The club states sit behind sign-in, so the walk above sees only the signed-out card. Here the test
 // plays a signed-in player in the page (sbUser and accessOk set in the browser, no real session) and
 // answers the app's read of its own access row itself, so no account is needed and nothing is written.
@@ -833,6 +835,7 @@ try {
 } catch (e) { row(false, 'Club checks', String(e.message || e).split('\n')[0]); }
 
 // ---------- 5. the lesson library (FL) ----------
+if (process.env.CT_PROGRESS) console.error('[section 5: library]', Math.round((Date.now() - t0) / 1000), 's');
 // The walk above reaches the Lessons tab as the pretend buyer (not in the club) with 3 walk lessons. Here
 // the test plays a signed-in player in the page, answers the reads of the lessons, the player's progress and their access
 // row itself (3 test lessons), and the player address request, so no account is needed and nothing is
@@ -980,6 +983,7 @@ try {
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
 // ---------- 6. the teacher check and the cancel steps (AS) ----------
+if (process.env.CT_PROGRESS) console.error('[section 6: teacher check]', Math.round((Date.now() - t0) / 1000), 's');
 // Members only, so the walk never reaches them. The test plays a club member in the page and answers the
 // lesson, progress and access reads itself, as in section 5. Buy links are switched on by hand in the page
 // (one setting each) and checked, not opened.
@@ -1028,6 +1032,10 @@ try {
   // the checkpoint lesson done: the checkpoint card with the three offers, and skip
   srvProg = [{ lesson_id: 9102, position_s: 0, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
   await p.evaluate(async () => { await LGLessons.loadProg(true); flOpen(9102); }); await sleep(600);
+  // the page must still answer: a card the browser writes back differently once redrew itself forever and froze it
+  const alive = await Promise.race([p.evaluate(() => 1), sleep(3000).then(() => 0)]);
+  row(alive === 1, 'Teacher check: the lesson page stays responsive with the checkpoint card showing', alive ? 'answers' : 'frozen');
+  if (!alive) throw new Error('page frozen by the checkpoint card');
   t = await txt('#asSlot');
   row(/Checkpoint 1 of 8/.test(t) && /exercise 10/.test(t) && /\$47/.test(t) && /\$159/.test(t) && /\$637/.test(t) && /Not now, carry on/.test(t), 'Teacher check: a done checkpoint lesson shows the checkpoint card', t.slice(0, 110));
   const next = await p.$('#t-lesson .fl-nextbtn');
@@ -1105,6 +1113,7 @@ await browser.close();
 if (server) server.close();
 
 // ---------- the table ----------
+if (process.env.CT_PROGRESS) console.error('[results]', Math.round((Date.now() - t0) / 1000), 's');
 const w = Math.min(70, Math.max(...rows.map(r => r[1].length)));
 const secs = Math.round((Date.now() - t0) / 1000);
 const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' + [...heldHosts].join(', ') + ')' : ''}`;
