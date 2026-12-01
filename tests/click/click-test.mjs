@@ -1001,6 +1001,14 @@ try {
   await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); } return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); });
   await p.route(/\/rest\/v1\/lesson_progress/, r => { const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); if (r.request().method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? null : srvProg) }); held++; return r.fulfill({ status: 200, contentType: 'application/json', body: '[{"lesson_id":0}]' }); });
   await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(10 * 864e5), club_status: status } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  // saves go through public.lesson_progress_save(), answered here the way the database merges a mark
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    let x = srvProg.find(y => y.lesson_id === b.p_lesson); if (!x) { x = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null }; srvProg.push(x); }
+    x.position_s = b.p_position || 0; x.seen = b.p_seen || x.seen;
+    if (b.p_mark === 'undo') x.done_at = null; else if (b.p_mark === 'done' || b.p_mark === 'auto') x.done_at = x.done_at || new Date().toISOString();
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
+  });
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
@@ -1051,7 +1059,7 @@ try {
   srvProg = [];
   await p.evaluate(async () => { localStorage.removeItem('lg_as_skip:as-test-user'); await LGLessons.loadProg(true); flOpen(9102); }); await sleep(800);
   const before = /Checkpoint/.test(await txt('#asSlot'));
-  await p.evaluate(() => { for (let s = 0; s <= 56; s++) LGLessons._onTime(s, 60); }); await sleep(500);
+  await p.evaluate(() => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 56; s++) LGLessons._onTime(s, 60); }); await sleep(500);
   t = await txt('#asSlot');
   row(!before && /Checkpoint 1 of 8/.test(t), 'Teacher check: the checkpoint card appears when the lesson ticks itself done at 90%', `before ${before}, after "${t.slice(0, 30)}"`);
 
@@ -1103,7 +1111,7 @@ try {
   member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
   await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
-  for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+  for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
