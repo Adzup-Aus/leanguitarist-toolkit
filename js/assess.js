@@ -42,8 +42,10 @@ const LGAssess=(()=>{
     return c||0;
   }
   function skipKey(){ return "lg_as_skip:"+uid(); }
-  function skipped(){ try{ const a=JSON.parse(localStorage.getItem(skipKey())); return Array.isArray(a)?a:[]; }catch(_){ return []; } }
-  function skip(c){ const a=skipped(); if(a.indexOf(c)<0) a.push(c); try{ localStorage.setItem(skipKey(),JSON.stringify(a)); }catch(_){} }
+  /* skips are kept in memory first, so the card hides even when the phone refuses to store them */
+  const skipMem={};
+  function skipped(){ let a=[]; try{ const x=JSON.parse(localStorage.getItem(skipKey())); if(Array.isArray(x)) a=x; }catch(_){} return a.concat(skipMem[skipKey()]||[]); }
+  function skip(c){ const k=skipKey(); (skipMem[k]=skipMem[k]||[]).push(c); const a=skipped(); try{ localStorage.setItem(k,JSON.stringify(a.filter((x,i)=>a.indexOf(x)===i))); }catch(_){} }
 
   function buy(o,label,cls){
     return (AS_CFG.live&&o.url)?'<a class="btn as-btn'+(cls?" "+cls:"")+'" href="'+esc(String(o.url))+'" target="_blank" rel="noopener">'+label+'</a>'
@@ -130,26 +132,31 @@ const LGAssess=(()=>{
   /* Pause and cancel go to n8n with the member's sign-in token; n8n reads the email from the token. */
   function leaveBtn(choice,label){
     if(!AS_CFG.live||!AS_CFG.leaveUrl) return '<p class="as-usd">To '+(choice==="pause"?"pause":"cancel")+', email <span class="as-mail">'+esc(AS_CFG.help)+'</span> from the email you joined with.</p>';
+    /* while a request is on its way, every step shows it, so no button looks ready that would do nothing */
+    if(leaving) return '<button class="btn sibtn as-btn" type="button" id="asLeave" disabled>'+label+'</button><p class="as-usd" id="asLeaveMsg" role="status">Sending your '+esc(leaving)+' request...</p>';
     return '<button class="btn sibtn as-btn" type="button" id="asLeave" onclick="asLeave(\''+choice+'\')">'+label+'</button><p class="as-usd" id="asLeaveMsg" role="status"></p>';
   }
   let leaving=false;
   async function leave(choice){
-    if(leaving) return; leaving=true;
-    const b=document.getElementById("asLeave"), m=document.getElementById("asLeaveMsg");
-    if(b) b.disabled=true; if(m) m.textContent="Sending...";
+    if(leaving) return; leaving=choice;
+    const el=()=>({b:document.getElementById("asLeave"), m:document.getElementById("asLeaveMsg")});
+    let {b,m}=el(); if(b) b.disabled=true; if(m) m.textContent="Sending your "+choice+" request...";
+    const ac=typeof AbortController==="function"?new AbortController():null, to=ac?setTimeout(()=>ac.abort(),20000):0;
     try{
       try{ if(window.LGOps) LGOps.logCost("club: "+choice,"n8n:call",1); }catch(_){}
       const {data}=await sb.auth.getSession();
       const tok=data&&data.session&&data.session.access_token; if(!tok) throw new Error("no session");
-      const r=await fetch(AS_CFG.leaveUrl,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:JSON.stringify({email:String((sbUser&&sbUser.email)||""),choice})});
+      const r=await fetch(AS_CFG.leaveUrl,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:JSON.stringify({email:String((sbUser&&sbUser.email)||""),choice}),signal:ac?ac.signal:undefined});
       if(!r.ok){ let t=""; try{ t=(await r.text()).slice(0,160); }catch(_){} throw new Error("leave "+r.status+" "+t); }
+      ({b,m}=el()); /* the screen the member is on now */
       if(m) m.textContent=choice==="pause"?"Done. Your membership pauses within 1 working day. We'll email you if anything changes.":"Done. We cancel your membership within 1 working day. It stays open until the end of the time you've paid for.";
       if(b) b.hidden=true;
     }catch(e){
       try{ if(window.LGOps) LGOps.logError("club: "+choice,e); }catch(_){}
-      if(m) m.innerHTML="That didn't go through. Try again, or email <span class=\"as-mail\">"+esc(AS_CFG.help)+"</span>.";
+      ({b,m}=el());
+      if(m) m.innerHTML=(e&&e.name==="AbortError"?"We couldn't confirm that.":"That didn't go through.")+" Try again, or email <span class=\"as-mail\">"+esc(AS_CFG.help)+"</span>.";
       if(b) b.disabled=false;
-    }finally{ leaving=false; }
+    }finally{ clearTimeout(to); leaving=false; }
   }
   function manage(step){
     const end=LGClub.endDate(), st=LGClub.status();
@@ -162,10 +169,9 @@ const LGAssess=(()=>{
       return;
     }
     if(step==="pause"){
-      const back=clubDate(new Date(Date.now()+32*864e5));
       sheet(head+'<h2 class="gateh" id="siTitle">Before you go</h2>'+
         '<p class="gatep">Busy month? Pause instead and keep your progress.</p>'+
-        '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts on '+esc(back)+' at $19 a month. Cancel any time before then.</p><p class="as-usd">'+AS_USD+'</p>'+
+        '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts one month after that, at $19 a month. Cancel any time before then.</p><p class="as-usd">'+AS_USD+'</p>'+
         leaveBtn("pause","Pause my membership")+'</div>'+
         siBtn("No thanks","asManage('pack')","ghost")+siBtn("Cancel my club","asManage('cancel')","ghost"));
       return;
@@ -190,7 +196,7 @@ const LGAssess=(()=>{
     manage(member()?manageStep:"");
   }
 
-  return { extras, refresh, open, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, cfg:AS_CFG };
+  return { extras, refresh, open, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
 })();
 
 function asLessonExtras(l){ return LGAssess.extras(l); }

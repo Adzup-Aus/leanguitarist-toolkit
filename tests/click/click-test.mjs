@@ -1012,7 +1012,7 @@ try {
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
-  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
@@ -1061,13 +1061,15 @@ try {
   await p.tap('#asCheck .as-btn.ghost:has-text("How to get ready")'); await sleep(200);
   sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
   row(/Before your teacher check/.test(sh), 'Teacher check: How to get ready opens the guide', sh.slice(0, 60));
+  await p.evaluate(() => { window.__asSet = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lg_as_skip')) throw new Error('quota'); return window.__asSet.call(this, k, v); }; });
   await p.tap('#asCheck .as-skip'); await sleep(200);
+  await p.evaluate(() => { Storage.prototype.setItem = window.__asSet; });
   t = await txt('#asSlot');
-  row(!/Checkpoint/.test(t) && /Teacher check/.test(t), 'Teacher check: Not now, carry on hides the checkpoint card', t.slice(0, 60));
+  row(!/Checkpoint/.test(t) && /Teacher check/.test(t), 'Teacher check: Not now, carry on hides the checkpoint card, even when the phone refuses to store it', t.slice(0, 60));
 
   // a checkpoint lesson that ticks itself done while open: the card appears without a redraw
   srvProg = [];
-  await p.evaluate(async () => { localStorage.removeItem('lg_as_skip:as-test-user'); await LGLessons.loadProg(true); flOpen(9102); }); await sleep(800);
+  await p.evaluate(async () => { localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGLessons.loadProg(true); flOpen(9102); }); await sleep(800);
   const before = /Checkpoint/.test(await txt('#asSlot'));
   await p.evaluate(() => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 56; s++) LGLessons._onTime(s, 60); }); await sleep(500);
   t = await txt('#asSlot');
@@ -1086,7 +1088,7 @@ try {
   member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
   sh = await txt('#siBody');
-  row(/Pause for one month/.test(sh) && /restarts on \d+ \w+ 20\d\d at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
+  row(/Pause for one month/.test(sh) && /restarts one month after that, at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
   await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
   sh = await txt('#siBody');
   row(/Level 1 practice pack \$12/.test(sh) && /No thanks, cancel my club/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
@@ -1118,6 +1120,14 @@ try {
   await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);
   lm = await txt('#asLeaveMsg');
   row(leaveCalls.length === 2 && /"choice":"cancel"/.test(leaveCalls[1].body) && /cancel your membership within 1 working day/.test(lm), 'Cancel steps: switched on, Cancel my membership sends the cancel', lm.slice(0, 80));
+  await p.unroute(/webhook\/lea112-club-leave/);
+  // a slow request: moving to another step while it is on its way shows it there, and its answer lands on that screen
+  await p.route(/webhook\/lea112-club-leave/, async r => { held++; await sleep(1500); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); });
+  await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#asLeave'); await sleep(150);
+  await p.evaluate(() => asManage('cancel')); await sleep(150);
+  const pend = await p.evaluate(() => { const b = document.getElementById('asLeave'); return (b && b.disabled ? 'disabled' : 'ready') + ' | ' + ((document.getElementById('asLeaveMsg') || {}).textContent || ''); });
+  await sleep(1800); lm = await txt('#asLeaveMsg');
+  row(/^disabled \| Sending your pause request/.test(pend) && /pauses within 1 working day/.test(lm), 'Cancel steps: a request on its way shows on every step, and its answer lands on the screen in front', pend + ' then ' + lm.slice(0, 50));
   await p.unroute(/webhook\/lea112-club-leave/);
   await p.route(/webhook\/lea112-club-leave/, r => { held++; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, body: MARK }); });
   await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);
