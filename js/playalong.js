@@ -235,6 +235,7 @@ function openPlayAlong(encK){
     +'<div class="pastatus" id="paStatus">One chord per bar of 4 beats. Strum along when the count-in ends.</div>'
     +'<button class="btn pago" id="paGo" onclick="paToggle()"></button>'
     +'<div class="patempo"><span>Slow</span><input type="range" min="50" max="140" step="1" value="'+pa.bpm+'" oninput="paSpeed(this.value)" aria-label="Speed"><span>Fast</span><b><span id="paBpm">'+pa.bpm+'</span> bpm</b></div>'
+    +(typeof LGHands!=="undefined"?LGHands.row("paStopAfter"):'')
     +'<div class="paparts">'
       +'<button class="chip '+(pa.parts.drums?'on':'')+'" onclick="paPart(\'drums\',this)">Drums</button>'
       +'<button class="chip '+(pa.parts.bass?'on':'')+'" onclick="paPart(\'bass\',this)">Bass</button>'
@@ -243,7 +244,6 @@ function openPlayAlong(encK){
       +(typeof smMapToggle==="function"?'<button class="chip '+(pa.map?'on':'')+'" onclick="smMapToggle(this)">Song map</button>':'')
     +'</div>'
     +'<div class="panote">A practice arrangement made by the app for '+esc(list)+': its own song map, not the record\'s. Turn off Guide chords to play the chords yourself, or Song map to loop the chords.</div>'
-    +(typeof LGHands!=="undefined"?LGHands.row("paStopAfter"):'')
     +'</div>';
   if(typeof smOpenLibrary==="function") smOpenLibrary(s); /* F7b: draws the song map */
   paButtons(); pa.open=true; ov.classList.add("show");
