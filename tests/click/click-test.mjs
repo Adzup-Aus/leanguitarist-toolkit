@@ -989,6 +989,8 @@ if (process.env.CT_PROGRESS) console.error('[section 6: teacher check]', Math.ro
 // (one setting each) and checked, not opened.
 try {
   const p = page;
+  // CT_SHOTS=<folder> saves a picture of each teacher check screen, for review
+  const shot = async n => { if (process.env.CT_SHOTS) { try { await p.screenshot({ path: process.env.CT_SHOTS + '/' + n + '.png', fullPage: true }); } catch (_) {} } };
   await fresh(p);
   const L = [
     { id: 9101, shelf: 'course', position: 1, level: 1, skill: 'picking', title: 'AS lesson one', exercises: null, seconds: 60, free: true },
@@ -1029,9 +1031,11 @@ try {
   await p.evaluate(() => flOpen(9103)); await sleep(500);
   let t = await txt('#asSlot');
   row(/Teacher check/.test(t) && /45 minutes on Zoom/.test(t), 'Teacher check: a member sees the card on a lesson page', t.slice(0, 90));
+  await shot('1-lesson-card');
   await p.tap('#asLesson .as-btn'); await sleep(200);
   let sh = await txt('#siBody');
   row((await gate()) && /One teacher check \$47/.test(sh) && /4 teacher checks \$159/.test(sh) && /Coaching Room \$637/.test(sh) && /Original sound for musicians/.test(sh) && /Charged in US dollars/.test(sh) && !/US\$|A\$/.test(sh), 'Teacher check: See the options opens the three offers and the Zoom guide', sh.slice(0, 120));
+  await shot('2-offers-sheet');
   const soon = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length);
   row(soon === 3, 'Teacher check: while the switch is off, the three buttons read Opening soon', soon + ' of 3');
   await p.evaluate(() => closeSignin());
@@ -1051,6 +1055,7 @@ try {
   if (!alive) throw new Error('page frozen by the checkpoint card');
   t = await txt('#asSlot');
   row(/Checkpoint 1 of 8/.test(t) && /exercise 10/.test(t) && /\$47/.test(t) && /\$159/.test(t) && /\$637/.test(t) && /Not now, carry on/.test(t), 'Teacher check: a done checkpoint lesson shows the checkpoint card', t.slice(0, 110));
+  await shot('3-checkpoint-card');
   const next = await p.$('#t-lesson .fl-nextbtn');
   const inlineSoon = await p.evaluate(() => [...document.querySelectorAll('#asCheck .as-opt .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length + ' of ' + document.querySelectorAll('#asCheck .as-opt').length + ', links ' + document.querySelectorAll('#asCheck a').length);
   row(inlineSoon === '3 of 3, links 0', 'Teacher check: while the switch is off, the checkpoint card\'s three buttons read Opening soon', inlineSoon);
@@ -1089,14 +1094,17 @@ try {
   await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
   sh = await txt('#siBody');
   row(/Pause for one month/.test(sh) && /restarts one month after that, at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
+  await shot('4-pause-step');
   await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
   sh = await txt('#siBody');
   row(/Level 1 practice pack \$12/.test(sh) && /No thanks, cancel my club/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
+  await shot('5-practice-pack');
   const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
   row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
   await p.tap('#siBody button:has-text("No thanks, cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
+  await shot('6-cancel-step');
   await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
   row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
   await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#siBody button:has-text("Cancel my club")'); await sleep(150);
@@ -1127,7 +1135,8 @@ try {
   await p.evaluate(() => asManage('cancel')); await sleep(150);
   const pend = await p.evaluate(() => { const b = document.getElementById('asLeave'); return (b && b.disabled ? 'disabled' : 'ready') + ' | ' + ((document.getElementById('asLeaveMsg') || {}).textContent || ''); });
   await sleep(1800); lm = await txt('#asLeaveMsg');
-  row(/^disabled \| Sending your pause request/.test(pend) && /pauses within 1 working day/.test(lm), 'Cancel steps: a request on its way shows on every step, and its answer lands on the screen in front', pend + ' then ' + lm.slice(0, 50));
+  const after = await p.evaluate(() => { const b = document.getElementById('asLeave'); return b ? (b.hidden ? 'hidden' : b.disabled ? 'disabled' : 'ready') + ' ' + b.dataset.choice + ' ' + /Cancel my membership/.test(document.getElementById('siTitle').innerText) : 'none'; });
+  row(/^disabled \| Sending your pause request/.test(pend) && /pauses within 1 working day/.test(lm) && after === 'ready cancel true', 'Cancel steps: a request on its way shows on every step; its answer lands on the screen in front, whose own button still works', pend + ' then ' + lm.slice(0, 40) + '; cancel button ' + after);
   await p.unroute(/webhook\/lea112-club-leave/);
   await p.route(/webhook\/lea112-club-leave/, r => { held++; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, body: MARK }); });
   await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);

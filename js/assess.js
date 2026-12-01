@@ -130,33 +130,41 @@ const LGAssess=(()=>{
   /* ---------- the cancel steps ---------- */
   let manageStep="";
   /* Pause and cancel go to n8n with the member's sign-in token; n8n reads the email from the token. */
+  let leaving=false; /* the request on its way: "pause", "cancel" or false */
   function leaveBtn(choice,label){
     if(!AS_CFG.live||!AS_CFG.leaveUrl) return '<p class="as-usd">To '+(choice==="pause"?"pause":"cancel")+', email <span class="as-mail">'+esc(AS_CFG.help)+'</span> from the email you joined with.</p>';
     /* while a request is on its way, every step shows it, so no button looks ready that would do nothing */
-    if(leaving) return '<button class="btn sibtn as-btn" type="button" id="asLeave" disabled>'+label+'</button><p class="as-usd" id="asLeaveMsg" role="status">Sending your '+esc(leaving)+' request...</p>';
-    return '<button class="btn sibtn as-btn" type="button" id="asLeave" onclick="asLeave(\''+choice+'\')">'+label+'</button><p class="as-usd" id="asLeaveMsg" role="status"></p>';
+    return '<button class="btn sibtn as-btn" type="button" id="asLeave" data-choice="'+choice+'" onclick="asLeave(\''+choice+'\')"'+(leaving?' disabled':'')+'>'+label+'</button>'+
+      '<p class="as-usd" id="asLeaveMsg" role="status">'+(leaving?'Sending your '+esc(leaving)+' request...':'')+'</p>';
   }
-  let leaving=false;
+  /* A finished request reports on the screen in front. If that screen is another step, the step is drawn
+     again so its own button works, and the result goes in its status line; the button is hidden only when
+     it is the action that just went through. */
+  function leaveDone(choice,html,ok){
+    let b=document.getElementById("asLeave"), m=document.getElementById("asLeaveMsg");
+    if(b&&b.dataset.choice!==choice){ manageRedraw(); b=document.getElementById("asLeave"); m=document.getElementById("asLeaveMsg"); }
+    if(m) m.innerHTML=html;
+    if(b&&b.dataset.choice===choice){ if(ok) b.hidden=true; else b.disabled=false; }
+  }
   async function leave(choice){
     if(leaving) return; leaving=choice;
-    const el=()=>({b:document.getElementById("asLeave"), m:document.getElementById("asLeaveMsg")});
-    let {b,m}=el(); if(b) b.disabled=true; if(m) m.textContent="Sending your "+choice+" request...";
+    const b=document.getElementById("asLeave"), m=document.getElementById("asLeaveMsg");
+    if(b) b.disabled=true; if(m) m.textContent="Sending your "+choice+" request...";
     const ac=typeof AbortController==="function"?new AbortController():null, to=ac?setTimeout(()=>ac.abort(),20000):0;
+    let html="", ok=false;
     try{
       try{ if(window.LGOps) LGOps.logCost("club: "+choice,"n8n:call",1); }catch(_){}
       const {data}=await sb.auth.getSession();
       const tok=data&&data.session&&data.session.access_token; if(!tok) throw new Error("no session");
       const r=await fetch(AS_CFG.leaveUrl,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:JSON.stringify({email:String((sbUser&&sbUser.email)||""),choice}),signal:ac?ac.signal:undefined});
       if(!r.ok){ let t=""; try{ t=(await r.text()).slice(0,160); }catch(_){} throw new Error("leave "+r.status+" "+t); }
-      ({b,m}=el()); /* the screen the member is on now */
-      if(m) m.textContent=choice==="pause"?"Done. Your membership pauses within 1 working day. We'll email you if anything changes.":"Done. We cancel your membership within 1 working day. It stays open until the end of the time you've paid for.";
-      if(b) b.hidden=true;
+      ok=true;
+      html=choice==="pause"?"Done. Your membership pauses within 1 working day. We'll email you if anything changes.":"Done. We cancel your membership within 1 working day. It stays open until the end of the time you've paid for.";
     }catch(e){
       try{ if(window.LGOps) LGOps.logError("club: "+choice,e); }catch(_){}
-      ({b,m}=el());
-      if(m) m.innerHTML=(e&&e.name==="AbortError"?"We couldn't confirm that.":"That didn't go through.")+" Try again, or email <span class=\"as-mail\">"+esc(AS_CFG.help)+"</span>.";
-      if(b) b.disabled=false;
+      html=(e&&e.name==="AbortError"?"We couldn't confirm your "+choice+" request.":"Your "+choice+" request didn't go through.")+" Try again, or email <span class=\"as-mail\">"+esc(AS_CFG.help)+"</span>.";
     }finally{ clearTimeout(to); leaving=false; }
+    leaveDone(choice,html,ok);
   }
   function manage(step){
     const end=LGClub.endDate(), st=LGClub.status();
