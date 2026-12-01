@@ -1019,6 +1019,11 @@ try {
   await signIn();
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
+  // the real course order and exercise numbers (Baserow lesson cards, table 876, 71 lessons, 2 Dec 2026): each of the
+  // 8 checkpoints must fall on exactly one lesson, in order, so none is skipped or shown twice
+  const realEx = ["tuning", "1c", "1a", "1b", "1", "2", "3", "4", "5", "6 to 10", "10a", "11 to 15", "16 to 19", "20 to 23", "24 to 26", "27 to 33", "34 to 37", "38 to 39", "40 to 42", "43 to 44", "45 to 48", "49 to 52", "53 to 60", "61 to 66", "67 to 71", "72 to 75", "76 to 78", "79 to 82", "83 to 85", "86 to 112", "113 to 116", "117 to 120", "121 to 123", "124 to 127", "127A", "128 to 131", "132 to 136", "137 to 138", "146 to 149", "150 to 153", "154 to 157", "158 to 161", "162 to 168", "169 to 172", "173 to 175", "176 to 177", "178 to 181", "185 to 188", "189 to 191", "192 to 193", "194 to 197", "198 to 200", "201 to 203", "204 to 205", "206 to 209", "206 to 209", "210 to 213", "214 to 216", "217 to 218", "219", "219.1", "220 to 226", "227 to 233", "234", "235 to 237", "238 to 241", "242 to 244", "245 to 248", "249 to 252", "253 to 256", "257 to 259"];
+  const realCp = await p.evaluate(ex => { const list = ex.map((e, k) => ({ shelf: 'course', position: k + 1, exercises: e })); return list.map(l => LGAssess.checkpointOf(l, list)).filter(Boolean); }, realEx);
+  row(realCp.join(',') === '10,44,112,153,193,209,234,259', 'Teacher check: on the real course, each of the 8 checkpoints falls on one lesson, in order', realCp.join(', '));
 
   // a member, lesson not done: the small card, which opens the sheet with the three offers and the guide
   await p.evaluate(() => flOpen(9103)); await sleep(500);
@@ -1047,7 +1052,12 @@ try {
   t = await txt('#asSlot');
   row(/Checkpoint 1 of 8/.test(t) && /exercise 10/.test(t) && /\$47/.test(t) && /\$159/.test(t) && /\$637/.test(t) && /Not now, carry on/.test(t), 'Teacher check: a done checkpoint lesson shows the checkpoint card', t.slice(0, 110));
   const next = await p.$('#t-lesson .fl-nextbtn');
-  row(!!next, 'Teacher check: Next lesson stays open beside the checkpoint (nothing locked)', String(!!next));
+  const inlineSoon = await p.evaluate(() => [...document.querySelectorAll('#asCheck .as-opt .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length + ' of ' + document.querySelectorAll('#asCheck .as-opt').length + ', links ' + document.querySelectorAll('#asCheck a').length);
+  row(inlineSoon === '3 of 3, links 0', 'Teacher check: while the switch is off, the checkpoint card\'s three buttons read Opening soon', inlineSoon);
+  if (next) { await next.tap(); await sleep(500); }
+  const went = await txt('#t-lesson h2');
+  row(!!next && /AS lesson three/.test(went), 'Teacher check: Next lesson opens the next lesson with the checkpoint showing (nothing locked)', went || 'no button');
+  await p.evaluate(() => flOpen(9102)); await sleep(600);
   await p.tap('#asCheck .as-btn.ghost:has-text("How to get ready")'); await sleep(200);
   sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
   row(/Before your teacher check/.test(sh), 'Teacher check: How to get ready opens the guide', sh.slice(0, 60));
@@ -1064,17 +1074,24 @@ try {
   row(!before && /Checkpoint 1 of 8/.test(t), 'Teacher check: the checkpoint card appears when the lesson ticks itself done at 90%', `before ${before}, after "${t.slice(0, 30)}"`);
 
   // not in the club: nothing shows
+  await p.evaluate(() => asOpen()); await sleep(200); const openBefore = await gate();
   member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
+  const openAfter = await gate();
+  row(openBefore && !openAfter, 'Teacher check: the offers sheet closes if club access ends while it is open', `open ${openBefore}, after ${openAfter}`);
+  await p.evaluate(() => asOpen()); await sleep(200);
+  row(!(await gate()), 'Teacher check: the offers sheet does not open outside the club', String(await gate()));
   row(!/Teacher check|Checkpoint/.test(await txt('#asSlot')), 'Teacher check: not shown to a player outside the club', (await txt('#asSlot')) || 'empty');
 
   // the cancel steps: pause, then the practice pack, cancel on every step
   member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
   sh = await txt('#siBody');
-  row(/Pause for one month/.test(sh) && /restarts on \d+ \w+ 20\d\d at \$19 a month/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
+  row(/Pause for one month/.test(sh) && /restarts on \d+ \w+ 20\d\d at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
   await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
   sh = await txt('#siBody');
   row(/Level 1 practice pack \$12/.test(sh) && /No thanks, cancel my club/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
+  const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
+  row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
   await p.tap('#siBody button:has-text("No thanks, cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));

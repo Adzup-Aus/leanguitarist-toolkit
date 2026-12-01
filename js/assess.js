@@ -33,11 +33,11 @@ const LGAssess=(()=>{
   function lastEx(l){ const m=String((l&&l.exercises)||"").match(/\d+/g); return m?Math.max.apply(null,m.map(Number)):0; }
   /* The checkpoint a course lesson completes, or 0: the first checkpoint past every earlier lesson's
      last exercise and no further than this lesson's. */
-  function checkpointOf(l){
-    if(!l||l.shelf!=="course"||typeof LGLessons==="undefined") return 0;
+  function checkpointOf(l,list){
+    if(!l||l.shelf!=="course"||(!list&&typeof LGLessons==="undefined")) return 0;
     const n=lastEx(l); if(!n) return 0;
     let before=0;
-    LGLessons.list().forEach(x=>{ if(x.shelf==="course" && x.position<l.position) before=Math.max(before,lastEx(x)); });
+    (list||LGLessons.list()).forEach(x=>{ if(x.shelf==="course" && x.position<l.position) before=Math.max(before,lastEx(x)); });
     const c=AS_CFG.checkpoints.find(c=>c>before && c<=n);
     return c||0;
   }
@@ -104,7 +104,12 @@ const LGAssess=(()=>{
     try{ mo=new MutationObserver(()=>{ if(document.getElementById("asSlot")) refresh(); }); }catch(_){ return; }
     const t=document.getElementById("t-lesson"); if(t) mo.observe(t,{subtree:true,childList:true,characterData:true});
   }
-  if(typeof LGClub!=="undefined") LGClub.onChange(()=>{ refresh(); manageRedraw(); });
+  if(typeof LGClub!=="undefined") LGClub.onChange(()=>{ refresh(); manageRedraw(); offersClose(); });
+  /* the offers sheet is for members: it closes if club access ends while it is open */
+  function offersClose(){
+    const g=document.getElementById("loginGate"), b=document.getElementById("siBody");
+    if(!member()&&g&&b&&g.style.display!=="none"&&b.querySelector(".as-sheet:not(.as-manage)")&&typeof closeSignin==="function") closeSignin();
+  }
 
   /* ---------- the sheet ---------- */
   function sheet(html){
@@ -113,6 +118,7 @@ const LGAssess=(()=>{
     const first=b.querySelector("a,button:not([disabled])"); if(first){ try{ first.focus({preventScroll:true}); }catch(_){} }
   }
   function open(){
+    if(!member()) return;
     sheet('<div class="k as-sheet">'+esc(AS_CFG.name)+'</div>'+
       '<h2 class="gateh" id="siTitle">Get a teacher\'s plan for your next level</h2>'+
       '<p class="gatep">A Lean Guitarist teacher watches you play, answers your questions and tells you what to fix and what to practise to reach the next level.</p>'+
@@ -159,7 +165,7 @@ const LGAssess=(()=>{
       const back=clubDate(new Date(Date.now()+32*864e5));
       sheet(head+'<h2 class="gateh" id="siTitle">Before you go</h2>'+
         '<p class="gatep">Busy month? Pause instead and keep your progress.</p>'+
-        '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts on '+esc(back)+' at $19 a month. Cancel any time before then.</p>'+
+        '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts on '+esc(back)+' at $19 a month. Cancel any time before then.</p><p class="as-usd">'+AS_USD+'</p>'+
         leaveBtn("pause","Pause my membership")+'</div>'+
         siBtn("No thanks","asManage('pack')","ghost")+siBtn("Cancel my club","asManage('cancel')","ghost"));
       return;
