@@ -169,14 +169,19 @@ async function drStart(opts){
   if(dr.ear && typeof LGHear!=="undefined" && typeof LGMic!=="undefined"){
     const ok=opts.auto?LGMic.state()==="ready":await LGMic.ask({title:"Let the drill hear your changes",text:"The drill listens to your strums and counts each change between the two chords, so both hands stay on the guitar."});
     if(ok && await drListen()) dr.byEar=true;
-    else if(!opts.auto && typeof toast==="function") toast("Counting by tapping this time");
+    else {
+      dr.starting=false;
+      /* no microphone: nothing starts by itself. The player chooses: try again, or count by tapping */
+      if(opts.auto){ if(dr.fromRoutine && typeof rtShow==="function") rtShow(); return; }
+      dr.micFail=true; renderDrill(); return;
+    }
   }
   } finally { dr.starting=false; }
-  if(opts.auto && !dr.byEar) return; /* the routine starts the drill by itself only when it can listen */
+  dr.micFail=false;
   if(dr.wantStop||(dr.phase!=="ready"&&dr.phase!=="done")||!document.getElementById("t-drill").classList.contains("active")){ drStopListening(); return; } /* left while the microphone was starting */
   if(typeof notePractised==="function") notePractised();
   dr.count=0; dr.result=null; LS.set(DR_PAIR_KEY,dr.pair);
-  if(dr.byEar && !opts.countIn){ dr.phase="listen"; dr.listenAt=Date.now(); renderDrill(); drListenTick(); return; }
+  if(dr.byEar && !opts.countIn){ dr.phase="listen"; dr.listenAt=Date.now(); dr.lastStrum=null; dr.listenT=dr.lis&&dr.lis.ear?drNowT():0; renderDrill(); drListenTick(); return; }
   dr.phase="countin";
   /* 4 count-in clicks a second apart, on the audio clock, then the minute starts on the 5th */
   const t0=ctx.currentTime+0.12, beat=1;
@@ -225,6 +230,7 @@ async function drListen(){
     return true;
   }catch(e){ dr.lis=null; if(window.LGOps&&LGOps.logError) try{LGOps.logError("drill: microphone",e)}catch(_){} return false; }
 }
+function drNowT(){ try{ return ctx.currentTime; }catch(_){ return 0; } }
 function drStopListening(){ if(dr.lis){ try{ dr.lis.stop(); }catch(_){} dr.lis=null; } }
 function drFrame(f){
   dr.lvl=f.level;
@@ -233,10 +239,15 @@ function drFrame(f){
      changes count only while the minute runs */
   const ev=dr.ctr.feed(f);
   ev.forEach(e=>{
+    if(e.type==="strum"){ dr.lastStrum=f.t; return; }
     if(e.type!=="chord") return;
     dr.heard=e.which; dr.lastHeard=Date.now();
-    if(dr.phase==="listen"){ drGo(); dr.heard=e.which; }
   });
+  /* 10: the chord still heard clearly keeps the "not hearing you" hint away */
+  if(dr.ctr.lastClear===f.t) dr.lastHeard=Date.now();
+  /* the minute starts on a strum heard after Start (not a chord still ringing from before),
+     once the app knows which chord it is */
+  if(dr.phase==="listen" && dr.ctr.current>=0 && dr.lastStrum!=null && dr.lastStrum>=dr.listenT && f.t-dr.lastStrum<=0.8){ drGo(); dr.heard=dr.ctr.current; }
   if(dr.phase==="run" && Date.now()<dr.endAt){
     const n=dr.ctr.count;
     const k=Math.max(0,Math.min(DR_MAX_CHANGES,n-(dr.base||0)));
@@ -259,7 +270,7 @@ function drShowHeard(){
 function drListenTick(){ if(dr.lh) clearInterval(dr.lh); dr.lh=setInterval(()=>{ if(dr.phase!=="listen"){ clearInterval(dr.lh); dr.lh=null; return; } drShowHeard(); },500); }
 function drSetEar(on){
   if(dr.phase==="countin"||dr.phase==="run"||dr.phase==="listen") return;
-  dr.ear=!!on; LS.set("lg_drill_ear",dr.ear); renderDrill();
+  dr.ear=!!on; dr.micFail=false; LS.set("lg_drill_ear",dr.ear); renderDrill();
 }
 /* Stop before the minute is up: no score. The seconds played still count as practice. */
 function drCancel(quiet){
@@ -330,6 +341,7 @@ function renderDrill(){
   } else {
     main=`<div class="card f6-run">
       <div class="f6-big" id="drBig" aria-live="off">${dr.phase==="run"?drClockText(drLeft()):dr.phase==="countin"?"":"1:00"}</div>
+      ${!busy&&dr.micFail&&dr.ear?`<p class="f6-hint" id="drMicFail">The microphone didn't start, so the app can't count by ear. Press Start to try again, or choose Count by tapping.</p>`:""}
       ${!busy?`<div class="f12-mode" role="group" aria-label="How to count"><button type="button" class="chip ${dr.ear?"on red":""}" id="drEar" aria-pressed="${dr.ear}" onclick="drSetEar(true)">Count by ear <small>beta</small></button><button type="button" class="chip ${dr.ear?"":"on red"}" id="drTapMode" aria-pressed="${!dr.ear}" onclick="drSetEar(false)">Count by tapping</button></div>`:""}
       <p class="f6-hint">${earOn
         ? (dr.phase==="run"?"Change between "+a+" and "+b+". The app counts each change it hears.":dr.phase==="listen"?"Hold "+a+" or "+b+" and strum: your first strum starts the minute.":dr.phase==="countin"?"Get your fingers on "+a+"...":"Press Start, put your hands on the guitar, then strum "+a+" or "+b+". Your first strum starts the minute; the app hears and counts every change.")
@@ -360,7 +372,7 @@ function renderDrill(){
   let was=sec.classList.contains("active");
   new MutationObserver(()=>{
     const on=sec.classList.contains("active");
-    if(!on && (dr.phase==="countin"||dr.phase==="run")) drCancel(true);
+    if(!on && (dr.phase==="countin"||dr.phase==="run"||dr.phase==="listen"||dr.starting)) drCancel(true);
     if(!on && was){ dr.fromRoutine=false; if(dr.phase==="done"){ dr.phase="ready"; dr.result=null; } renderDrill(); }
     was=on;
   }).observe(sec,{attributes:true,attributeFilter:["class"]});

@@ -146,22 +146,23 @@
                       chord heard has changed or was first heard), {type:"change", count, which} */
   function changeCounter(opts){
     const T=opts.templates, MIN=opts.minScore!=null?opts.minScore:0.65, MARGIN=opts.margin!=null?opts.margin:0.08, HOLD=opts.hold||5;
-    let current=-1, cand=-1, run=0, count=0, heard=-1;
+    let current=-1, cand=-1, run=0, count=0, lastClear=-1;
     function feed(f){
       const out=[];
       if(f.onset) out.push({type:"strum",t:f.t});
       if(!f.chroma){ run=0; return out; }
       const scores=T.map(t=>similar(f.chroma,t)), b=scores[0]>=scores[1]?0:1;
       if(scores[b]<MIN||scores[b]-scores[1-b]<MARGIN) return out;
+      if(b===current) lastClear=f.t;
       if(b===cand) run++; else { cand=b; run=1; }
       if(run>=HOLD && b!==current){
         out.push({type:"chord",which:b,scores,t:f.t});
         if(current>=0){ count++; out.push({type:"change",count,which:b,t:f.t}); }
-        current=b;
+        current=b; lastClear=f.t;
       }
       return out;
     }
-    return {feed,get count(){return count;},get current(){return current;},reset(){ current=-1; cand=-1; run=0; count=0; }};
+    return {feed,get count(){return count;},get current(){return current;},get lastClear(){return lastClear;},reset(){ current=-1; cand=-1; run=0; count=0; lastClear=-1; }};
   }
 
   /* ---------- the chord check: one string at a time ----------
@@ -265,17 +266,20 @@
       hist.push({t:f.t,spec:f.spec}); if(hist.length>8) hist.shift();
       return out;
     }
-    return {feed,strings,results,get next(){return done?null:strings[next].s;},get done(){return done;},get started(){return started;}};
+    /* frames heard before this check began (a restart after a result): they give the first
+       pick its "before" */
+    function prime(frames){ (frames||[]).forEach(f=>{ hist.push({t:f.t,spec:f.spec}); if(hist.length>8) hist.shift(); }); }
+    return {feed,prime,strings,results,get next(){return done?null:strings[next].s;},get done(){return done;},get started(){return started;}};
   }
 
   /* ---------- the live microphone ---------- */
   function listen(onFrame,opts){
     opts=opts||{};
     if(typeof LGMic==="undefined") return Promise.reject(new Error("no microphone module"));
-    return LGMic.open({fftSize:16384,onEnd:r=>{ stopTimer(); if(opts.onEnd) opts.onEnd(r); }}).then(input=>{
+    let h=null, stopped=false;
+    function stopTimer(){ if(h){ clearInterval(h); h=null; } }
+    return LGMic.open({fftSize:16384,onEnd:r=>{ stopped=true; stopTimer(); if(opts.onEnd) opts.onEnd(r); }}).then(input=>{
       const e=ear(input.sampleRate), buf=new Float32Array(input.analyser.fftSize);
-      let h=null, stopped=false;
-      function stopTimer(){ if(h){ clearInterval(h); h=null; } }
       h=setInterval(()=>{
         if(stopped||!input.read(buf)) return;
         let f; try{ f=e.frame(buf,input.ctx.currentTime); }catch(err){ if(window.LGOps&&LGOps.logError) try{LGOps.logError("hear",err)}catch(_){} return; }

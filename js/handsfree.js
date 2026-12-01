@@ -28,7 +28,7 @@
   function words(s){ return s>=60?(s/60)+" minute"+(s===60?"":"s"):s+" seconds"; }
   function arm(key,fn,label){
     disarm(key);
-    const s=stopAfter(); if(!s) return;
+    const s=stopAfter(); if(!s){ timers[key]={h:null,fn,label}; return; }
     const h=setTimeout(()=>{ delete timers[key]; try{ fn(); }catch(e){ if(root.LGOps&&LGOps.logError) try{LGOps.logError("handsfree",e)}catch(_){} }
       try{ if(typeof beep==="function") beep(); }catch(_){}
       if(typeof toast==="function") toast((label||"Stopped")+" by itself after "+words(s));

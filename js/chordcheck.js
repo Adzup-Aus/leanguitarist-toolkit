@@ -49,8 +49,8 @@ function ccArm(){
 }
 function ccStop(quiet){
   if(cc.lis){ try{ cc.lis.stop(); }catch(_){} cc.lis=null; }
-  ccLogTime(); cc.chk=null;
-  if(cc.phase==="listen") cc.phase="ready";
+  ccLogTime(); cc.chk=null; cc.recent=[];
+  if(cc.phase==="listen"||cc.phase==="done"){ cc.phase="ready"; cc.res={}; }
   if(!quiet) ccRender();
 }
 function ccLogTime(){
@@ -69,14 +69,17 @@ function ccFrame(f){
   if(!cc.chk) return;
   /* after a result, a new pick (2 seconds on) starts the check again: no tap needed */
   if(cc.phase==="done"){
-    if(f.onset && Date.now()-cc.doneAt>2000){ ccArm(); cc.phase="listen"; ccRender(); }
-    else return;
+    if(f.onset && Date.now()-cc.doneAt>2000){ ccArm(); cc.chk.prime(cc.recent); cc.phase="listen"; ccRender(); }
+    else { ccKeep(f); return; }
   }
+  ccKeep(f);
   cc.chk.feed(f).forEach(e=>{
     if(e.type==="string"){ cc.res[e.string]=e; cc.lastPick=Date.now(); ccRenderRows(); }
     if(e.type==="done"){ cc.phase="done"; cc.doneAt=Date.now(); ccSave(); ccRender(); try{ if(typeof beep==="function") beep(); }catch(_){} }
   });
 }
+/* the last few frames, so a check restarted by a pick knows what came before it */
+function ccKeep(f){ if(f.onset) return; (cc.recent=cc.recent||[]).push({t:f.t,spec:f.spec}); if(cc.recent.length>6) cc.recent.shift(); }
 function ccSave(){
   const sh=ccShape(); if(!sh) return;
   const played=sh.frets.map((f,s)=>f==null?null:s).filter(s=>s!=null), by=k=>played.filter(s=>cc.res[s]&&cc.res[s].result===k).map(ccStringName);
