@@ -23,7 +23,9 @@ function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t
    - Older iPhones and iPads have no audioSession: a silent looping <audio> started inside
      the same tap moves the page's sound to media playback. It is paused when the app is
      left and started again by the next sound.
-   Android and desktop browsers have neither and are not touched. */
+   Android and desktop Chrome have neither and are not touched. Desktop Safari has
+   audioSession and gets "playback" too, which only names the kind of sound (a Mac has no
+   silent switch). */
 const LGSound=(function(){
   const as=navigator.audioSession;
   const ua=navigator.userAgent||"";
@@ -47,9 +49,10 @@ const LGSound=(function(){
     try{
       if(!el){
         el=document.createElement("audio");
-        el.setAttribute("playsinline",""); el.setAttribute("x-webkit-airplay","deny");
+        el.setAttribute("playsinline",""); el.setAttribute("webkit-playsinline",""); el.setAttribute("x-webkit-airplay","deny");
         el.disableRemotePlayback=true; el.loop=true; el.preload="auto"; el.src=silentWav();
-        el.setAttribute("aria-hidden","true"); el.style.display="none";
+        el.setAttribute("aria-hidden","true");
+        el.style.cssText="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none";   /* off screen, not display:none, which some iOS versions won't play */
         (document.body||document.documentElement).appendChild(el);   /* some iOS versions only play an element in the page */
       }
       if(el.paused){ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }
