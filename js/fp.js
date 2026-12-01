@@ -107,9 +107,9 @@ function fpPractise(id){
 /* Opens a printable: a link signed by Supabase storage, refused by its policy for anyone the
    club does not cover. The tab is opened at the tap (so a phone does not block it) and sent to
    the link once it arrives. */
-async function fpOpen(path,what){
+async function fpOpen(path,what,allowed){
   if(!fpSignedIn()){ if(typeof showSignin==="function") showSignin("signin"); return; }
-  let w=null; try{ w=window.open("","_blank"); if(w) w.document.write("<p style='font:16px system-ui;padding:24px'>Opening "+esc(what)+"...</p>"); }catch(_){ w=null; }
+  let w=null; try{ w=window.open("","_blank"); if(w){ w.document.write("<p style='font:16px system-ui;padding:24px'>Opening "+esc(what)+"...</p>"); w.document.close(); } }catch(_){ w=null; }
   try{
     try{ if(window.LGOps) LGOps.logCost("printables: signed link","supabase:call",1); }catch(_){}
     const {data,error}=await sb.storage.from(FP_BUCKET).createSignedUrl(path,FP_LINK_SECONDS);
@@ -117,12 +117,14 @@ async function fpOpen(path,what){
     if(w&&!w.closed) w.location.href=data.signedUrl; else location.href=data.signedUrl;
   }catch(e){
     try{ if(w&&!w.closed) w.close(); }catch(_){}
-    /* storage refusing a non-member is the policy working, not an error */
-    try{ if(window.LGOps&&fpMember()) LGOps.logError("printables: signed link",e); }catch(_){}
-    toast(fpMember()?"That sheet isn't ready yet. Please try again later.":"Printables open in the Lean Guitarist Club.");
+    /* storage refusing a non-member is the policy working, not an error; a file the player may open
+       (a member's, or the free taster's pages) that fails is a real failure: say try again */
+    const mayOpen=fpMember()||!!allowed;
+    try{ if(window.LGOps&&mayOpen) LGOps.logError("printables: signed link",e); }catch(_){}
+    toast(mayOpen?"We couldn't open that sheet. Check your connection and try again.":"Printables open in the Lean Guitarist Club.");
   }
 }
-function fpOpenSheet(id){ const l=LGLessons.byId(Number(id)); if(l&&l.printable_path) fpOpen(l.printable_path,"the book pages"); }
+function fpOpenSheet(id){ const l=LGLessons.byId(Number(id)); if(l&&l.printable_path) fpOpen(l.printable_path,"the book pages",!!l.free); }
 function fpOpenStage(n){ fpOpen(fpStagePath(Number(n)),"stage "+Number(n)); }
 
 if(typeof module!=="undefined") module.exports={fpAction,fpStageOf,fpPair,fpChords,fpBpm,fpStagePath,FP_STAGES};

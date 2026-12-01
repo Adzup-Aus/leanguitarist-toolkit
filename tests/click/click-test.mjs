@@ -1018,6 +1018,7 @@ try {
   await go(9201);
   let t = await txt('#t-lesson .fp-box');
   row(/Practise this/.test(t) && /Metronome at 55 bpm/.test(t) && /Book pages \(S1 p7\)/.test(t), 'Practise this: a lesson shows its button, what it opens and its book pages', t.slice(0, 90));
+  await p.evaluate(() => { openMetronome(120); closeMetronome(); }); // start from another tempo, so an unchanged one cannot pass
   await p.tap('#fpGo'); await sleep(250);
   let m = await p.evaluate(() => ({ shown: document.getElementById('metroModal').classList.contains('show'), bpm: LGMetronome.state.bpm }));
   row(m.shown && m.bpm === 55, 'Practise this: the metronome opens at the lesson\'s tempo', `shown ${m.shown}, ${m.bpm} bpm`);
@@ -1030,7 +1031,8 @@ try {
   const dp = await p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, pair: typeof dr !== 'undefined' ? dr.pair : '' }));
   row(dp.tab === 't-drill' && dp.pair === 'G-C', 'Practise this: a chord-change lesson opens the chord drill on its pair', `${dp.tab}, pair ${dp.pair}`);
   await go(9204); await p.tap('#fpGo'); await sleep(400);
-  row((await tab()) === 't-strum', 'Practise this: a rhythm lesson opens its strum pattern', await tab());
+  const sp = await p.evaluate(() => { const e = document.getElementById('pat-Basic'); if (!e) return { tab: (document.querySelector('.tab.active') || {}).id, lit: false, seen: false }; const r = e.getBoundingClientRect(); return { tab: (document.querySelector('.tab.active') || {}).id, lit: /2px/.test(e.style.boxShadow || ''), seen: r.bottom > 0 && r.top < innerHeight }; });
+  row(sp.tab === 't-strum' && sp.lit && sp.seen, 'Practise this: a rhythm lesson opens its strum pattern (The Basic, lit and in view)', JSON.stringify(sp));
   await go(9205); await p.tap('#fpGo'); await sleep(300);
   const tn = await p.evaluate(() => document.documentElement.classList.contains('tnlock'));
   row(tn, 'Practise this: the tuning lesson opens the tuner', String(tn));
@@ -1038,7 +1040,11 @@ try {
   await go(9206);
   row(!(await p.$('#fpGo')), 'Practise this: a lesson with no practice tool shows no button', (await txt('#t-lesson')).slice(0, 60));
   await go(9208); t = await txt('#t-lesson .fp-box');
-  row(/Metronome at 60 bpm/.test(t), 'Practise this: power chords the library cannot draw open the metronome at 60', t.slice(0, 70));
+  await p.evaluate(() => { openMetronome(150); closeMetronome(); });
+  await p.tap('#fpGo'); await sleep(250);
+  m = await p.evaluate(() => ({ shown: document.getElementById('metroModal').classList.contains('show'), bpm: LGMetronome.state.bpm }));
+  await p.evaluate(() => closeMetronome());
+  row(/Metronome at 60 bpm/.test(t) && m.shown && m.bpm === 60, 'Practise this: power chords the library cannot draw open the metronome at 60 (from 150)', `${t.slice(0, 40)}; opened at ${m.bpm} bpm`);
   await go(9207); t = await txt('#t-lesson .fp-box');
   row(/Your practice sheet/.test(t) && !(await p.$('#fpPages')), 'Printables: a reading lesson\'s button opens its sheet', t.slice(0, 70));
   await p.tap('#fpGo'); await sleep(500);
