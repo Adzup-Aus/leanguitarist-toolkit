@@ -51,6 +51,7 @@ function renderHome(){
       ${t?`<button class="btn ghost hm-tick" onclick="hmTickToday(${pd})">&#10003; Tick day ${pd} done</button>`:""}
     </div>
     ${typeof flTodayCard==="function"?flTodayCard():""}
+    ${typeof rtHomeCard==="function"?rtHomeCard():""}
     <div class="hm-stats">
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.streak.days}</b><span>day streak</span><small>${hmStreakLine(S.streak)}</small></button>
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.score.total}</b><span>campfire-ready score</span><small>out of 100</small></button>
