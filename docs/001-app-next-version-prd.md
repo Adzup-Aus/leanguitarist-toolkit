@@ -224,12 +224,12 @@ counting.
 
 - **The lock.** `LGClub.isMember()` is true while the signed-in player's own `access` row has
   `club_until` later than now. It is read on sign-in and each time the app comes back into view,
-  never cached past `club_until`. The first lesson in course order is open to every signed-in buyer (`lessons.free`, worked out on every copy from Baserow "Order", so a reorder moves it): "Tuning your guitar" (lesson 1 of Joakim's course website list) is not among the uploads, so today it is "Guitar Basics" (Order 0.1, 30 Nov 2026). The exercise codes 1a, 1b and 1c are not shown, because Joakim's file codes swap 1b and 1c.
-  Signed out: titles and the "Sign in or join" card only.
+  never cached past `club_until`. The first lesson in course order is open to every signed-in buyer (`lessons.free`, worked out on every copy from Baserow "Order", so a reorder moves it): "Tuning your guitar" (lesson 1 of Joakim's course website list) is not among the uploads, since 1 Dec 2026 it is "Tuning your guitar with the GuitarTuna app" (Order 0.05), the lesson the intake session added for it. The exercise codes 1a, 1b and 1c are not shown, because Joakim's file codes swap 1b and 1c.
+  Signed out: titles and the "Sign in or join" card only. Since the sign-in gate went live (PR #9, Cliff's decision, 1 Dec 2026) nobody reaches the app signed out, so this holds in the database (signed-out callers read titles only) and the click test reaches the library as a signed-in buyer outside the club.
 - **Who sees what.** Club member (trial or paying): everything. Cancelled: open until
   `club_until`. Founding member, Core Chord Formula buyer without the club: app tools as FT sets,
   library locked with the club card. Club-only buyer: every app tool and the library. Signed out:
-  as today, library titles only.
+  the sign-in gate (no library).
 - **The card** always shows the ongoing price beside the button: "$1 for 7 days, then $19 a
   month. Cancel any time. Included while your membership is active. Charged in US dollars." Never
   "US$" on the card.

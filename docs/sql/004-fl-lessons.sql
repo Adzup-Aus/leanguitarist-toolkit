@@ -284,7 +284,9 @@ $$;
 -- Saves one lesson's progress for the signed-in player in one step, so two devices saving at the
 -- same moment never undo each other: the seconds watched are joined to what the account has, and
 -- the done date changes only on p_mark: 'done' (ticked by hand) or 'auto' (90% watched) keep an
--- earlier date or set now, 'undo' clears it and the seconds watched, null leaves it as it is.
+-- earlier date or set now, 'undo' clears it and the seconds watched, null leaves it as it is,
+-- except that when the joined seconds reach 90% of the lesson's length it is ticked here (so two
+-- devices that each watched part of it tick it together).
 -- Runs as the player, so the table's own rules (own rows, buyers only) apply.
 create or replace function public.lesson_progress_save(p_lesson integer, p_seen text, p_position integer, p_mark text)
 returns jsonb
@@ -292,7 +294,7 @@ language plpgsql
 security invoker
 set search_path = public
 as $$
-declare r public.lesson_progress;
+declare r public.lesson_progress; v_need integer;
 begin
   if p_mark is not null and p_mark not in ('done', 'auto', 'undo') then raise exception 'lesson_progress_save: unknown mark %', p_mark; end if;
   if coalesce(p_seen, '') !~ '^[0-9a-f]*$' or length(coalesce(p_seen, '')) > 5400 then raise exception 'lesson_progress_save: bad seen'; end if;
@@ -308,6 +310,13 @@ begin
     done_at = case when p_mark = 'undo' then null when p_mark in ('done', 'auto') then coalesce(lp.done_at, now()) else lp.done_at end,
     updated_at = now()
   returning * into r;
+  -- 90% of the lesson's seconds watched, from every device together: ticked (never after an undo in this same save)
+  if r.done_at is null and coalesce(p_mark, '') <> 'undo' then
+    select ceil(0.9 * l.seconds)::integer into v_need from public.lessons l where l.id = p_lesson and l.seconds > 0;
+    if v_need is not null and r.watched_s >= v_need then
+      update public.lesson_progress set done_at = now() where user_id = r.user_id and lesson_id = r.lesson_id returning * into r;
+    end if;
+  end if;
   return jsonb_build_object('lesson_id', r.lesson_id, 'position_s', r.position_s, 'seen', r.seen, 'watched_s', r.watched_s, 'done_at', r.done_at);
 end;
 $$;

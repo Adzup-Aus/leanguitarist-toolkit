@@ -88,10 +88,11 @@ const LGLessons=(()=>{
         /* keep what this device has not saved yet; take the account's copy for everything else */
         Object.keys(prog).forEach(id=>{ const p=prog[id]; if(p&&p.dirty){ const r=got[id]||{}; got[id]=Object.assign({},p,{seen:p.mark==="undo"?p.seen:orHex(p.seen,r.seen), done_at:p.mark?p.done_at:(r.done_at||null)}); } });
         Object.keys(got).forEach(id=>{ const r=got[id]; got[id]={position_s:r.position_s||0, seen:r.seen||"", watched_s:r.watched_s||0, done_at:r.done_at||null, dirty:!!r.dirty, mark:r.mark||null}; });
-        const doneBefore=doneKey();
+        const doneBefore=doneKey(), first=progLoadedFor!==u;
         prog=got; progKeep(); progLoadedFor=u;
-        /* Home's Today's lesson follows the account, also when this device had none of it yet */
-        if(typeof renderHome==="function" && doneKey()!==doneBefore) setTimeout(renderHome,0);
+        /* Home's Today's lesson waits for this, so it is drawn when progress first arrives for this
+           sign-in, and again whenever the account's done lessons change */
+        if(typeof renderHome==="function" && (first || doneKey()!==doneBefore)) setTimeout(renderHome,0);
         Object.keys(prog).forEach(id=>{ if(prog[id].dirty) save(Number(id)); });
       }catch(e){ if(!missingTable(e)) err("lessons: read progress",e); }
       return prog;
@@ -134,6 +135,7 @@ const LGLessons=(()=>{
       prog[id]=same?{position_s:data.position_s||0, seen:data.seen||"", watched_s:data.watched_s||0, done_at:data.done_at||null, dirty:false, mark:null}
         :Object.assign({},now,{seen:mark==="undo"?now.seen:orHex(data.seen,now.seen), done_at:mark?now.done_at:(data.done_at||null), watched_s:data.watched_s||0, dirty:true, mark});
       progKeep();
+      if(!!(snap.done_at)!==!!(prog[id].done_at)){ redraw(); if(typeof renderHome==="function") renderHome(); } /* e.g. ticked by the database from two devices' seconds */
       if(!same) setTimeout(()=>save(id),0);
       return true;
     }catch(e){ if(!missingTable(e)) err("lessons: save progress",e); return false; }
@@ -175,7 +177,9 @@ const LGLessons=(()=>{
     if(!cur||!cur.player) return;
     const id=cur.id; if(dur>0) cur.dur=dur;
     const last=cur.last;
-    if(last!=null && sec>last && sec-last<=2.5){ addSeen(id,last,sec); cur.play+=sec-last; }
+    /* credited only while the player says it is playing, and only for a step forward of at most
+       2.5 s since the last report (reports come about 4 times a second); a seek starts afresh */
+    if(cur.playing && last!=null && sec>last && sec-last<=2.5){ addSeen(id,last,sec); cur.play+=sec-last; }
     else change(id,x=>{ x.position_s=Math.round(sec); });
     cur.last=sec;
     if(!isDone(id) && share(id,cur.dur)>=FL_DONE_SHARE){
@@ -228,8 +232,10 @@ const LGLessons=(()=>{
         const at=p(id).position_s||0, d=me.dur||l.seconds||0;
         if(at>5 && (!d || at<d-10)) try{ pl.setCurrentTime(at); }catch(_){}
         pl.on("timeupdate",t=>{ if(cur===me) onTime(Number(t&&t.seconds)||0, Number(t&&t.duration)||0); });
-        pl.on("pause",()=>{ if(cur===me){ flush(false); cur.last=null; } });
-        pl.on("ended",()=>{ if(cur===me){ flush(false); cur.last=null; drawMeter(); } });
+        pl.on("play",()=>{ if(cur===me){ me.playing=true; me.last=null; } });
+        pl.on("pause",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; } });
+        pl.on("ended",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; drawMeter(); } });
+        pl.on("seeked",()=>{ if(cur===me){ me.last=null; } });
       });
     }catch(e){ err("lessons: player events",e); }
   }
@@ -270,7 +276,7 @@ const LGLessons=(()=>{
       (member()?"":(typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club to open every lesson"}):"")+
         (signedIn()&&c.some(l=>l.free)?'<p class="fl-note">Lesson 1 is free to try.</p>':""))+
       (c.length?'<div class="card fl-sum"><b>'+done+' of '+c.length+' lessons done</b><div class="bar"><i style="width:'+Math.round(100*done/c.length)+'%"></i></div>'+
-        (t?'<button class="btn ghost fl-next" type="button" onclick="flOpen('+Number(t.id)+')">Next: '+esc(String(t.title))+'</button>':'<p class="fl-note">Every lesson done. Brilliant.</p>')+'</div>':"")+
+        (t?'<button class="btn ghost fl-next" type="button" onclick="flOpen('+Number(t.id)+')">Next: '+esc(String(t.title))+'</button>':(signedIn()&&progLoadedFor!==uid())?'<p class="fl-note">Loading your progress...</p>':'<p class="fl-note">Every lesson done. Brilliant.</p>')+'</div>':"")+
       chips(FL_SHELVES.map(s=>[s.id,s.label]),filt.shelf,"flShelf")+
       (filt.shelf==="course"&&lv.length>1?chips([[0,"All levels"]].concat(lv.map(n=>[n,"Level "+n])),filt.level,"flLevel"):"")+
       (filt.shelf==="course"&&skills.length>1?chips([["","All skills"]].concat(skills.map(s=>[s,s.charAt(0).toUpperCase()+s.slice(1)])),filt.skill,"flSkill"):"")+

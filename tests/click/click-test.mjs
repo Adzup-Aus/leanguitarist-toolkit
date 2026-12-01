@@ -908,10 +908,18 @@ try {
   // a member: plays to 90% and it ticks, the minutes go into the practice log
   member = true; await signIn(); writes = [];
   await p.evaluate(() => flOpen(9001)); await sleep(800);
-  await p.evaluate(async () => { for (let s = 0; s <= 91; s++) LGLessons._onTime(s, 100); }); await sleep(300);
+  // paused: the player's reports are not counted as watching
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = false; for (let s = 0; s <= 30; s++) LGLessons._onTime(s, 100); });
+  const paused = await p.evaluate(() => LGLessons.share(9001, 100));
+  row(paused === 0, 'Lessons: reports while paused are not counted as watched', Math.round(paused * 100) + '% after 30 paused reports');
+  // playing, with a 2-second seek forward in the middle: the skipped seconds are not credited
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 20; s++) LGLessons._onTime(s, 100); c.last = null; for (let s = 22; s <= 30; s++) LGLessons._onTime(s, 100); });
+  const sk = await p.evaluate(() => LGLessons.share(9001, 100));
+  row(sk >= 0.28 && sk <= 0.30, 'Lessons: a seek forward is not credited (0-20 s and 22-30 s watched)', Math.round(sk * 100) + '% watched');
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 91; s++) LGLessons._onTime(s, 100); }); await sleep(300);
   await p.evaluate(() => flOpen(9002)); await sleep(800);
   const fr = await p.$('#flFrame');
-  await p.evaluate(async () => { for (let s = 0; s <= 54; s++) LGLessons._onTime(s, 60); });
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; for (let s = 0; s <= 54; s++) LGLessons._onTime(s, 60); });
   await sleep(600);
   const st = await p.evaluate(() => ({ done: LGLessons.isDone(9002), share: LGLessons.share(9002, 60), btn: (document.getElementById('flDone') || {}).innerText || '', meter: (document.getElementById('flMeter') || {}).innerText || '' }));
   row(!!fr && st.done && st.share >= 0.9 && /Done/.test(st.btn), 'Lessons: a member watches 90% and the lesson ticks', `share ${Math.round(st.share * 100)}%, button "${st.btn.trim()}"`);

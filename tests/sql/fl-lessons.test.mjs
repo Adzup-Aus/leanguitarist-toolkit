@@ -102,6 +102,13 @@ r = await sv(member, L2, '', 4, 'auto'); const d1 = r.done_at; ok(!!d1, 'save: 9
 r = await sv(member, L2, 'ff', 9, null); ok(r.done_at === d1, 'save: a plain save from a device that missed the tick keeps the tick', String(r.done_at));
 r = await sv(member, L2, 'ff', 9, 'undo'); ok(r.done_at === null && r.seen === '' && r.watched_s === 0, 'save: undo clears the tick and the seconds watched', JSON.stringify(r));
 r = await sv(member, L2, '0f', 9, null); ok(r.done_at === null, 'save: a stale plain save after an undo does not bring the tick back', String(r.done_at));
+// two devices that each watched part of a lesson: the joined seconds reach 90% and the database ticks it
+const L3 = (await q(`select id, seconds from public.lessons where position = 7 and shelf='course'`))[0];
+const half = n => { let h = ''; for (let i = 0; i < Math.ceil(L3.seconds / 4); i++) h += 'f'; return h; };
+const bitsTo = (from, to) => { const a = new Array(Math.ceil(L3.seconds / 4)).fill(0); for (let i = from; i < to; i++) a[i >> 2] |= 1 << (i & 3); return a.map(x => x.toString(16)).join(''); };
+r = await sv(member, L3.id, bitsTo(0, Math.floor(L3.seconds * 0.5)), 10, null); ok(r.done_at === null, 'save: device A watched the first half, not done yet', r.watched_s + ' of ' + L3.seconds + ' s');
+r = await sv(member, L3.id, bitsTo(Math.floor(L3.seconds * 0.5), L3.seconds), 10, null); ok(!!r.done_at && r.watched_s >= Math.ceil(0.9 * L3.seconds), 'save: device B watched the second half, the joined seconds tick it with no mark', r.watched_s + ' of ' + L3.seconds + ' s, done ' + String(r.done_at).slice(0, 16));
+r = await sv(member, L3.id, '', 10, 'undo'); ok(r.done_at === null && r.watched_s === 0, 'save: undo still clears it', JSON.stringify(r));
 await sv(buyer, L2, 'ff', 1, 'done'); const mine = (await q(`select done_at from public.lesson_progress where user_id = $1 and lesson_id = $2`, [U(1), L2]))[0];
 ok(mine.done_at === null, 'save: another player\'s save goes to their own row only', 'member row still not done');
 try { err = null; await sv(stranger, L2, 'ff', 1, 'done'); } catch (x) { err = x.message; } ok(!!err, 'save: not on the buyer list cannot save', err);
