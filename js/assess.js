@@ -1,0 +1,169 @@
+/* AS: the teacher check, the checkpoint offers and the cancel steps (Cliff, 1 Dec 2026;
+   plan page https://claude.ai/artifact/Y8ZMKsE3UyzBbKjszJnUpw).
+   - Every lesson page, club members only: a small "Teacher check" card.
+   - The 8 checkpoints (after exercises 10, 44, 112, 153, 193, 209, 234 and 259): once the lesson
+     that reaches one is done, a checkpoint card with the three offers and "Not now, carry on".
+     Nothing is ever locked behind it.
+   - The account screen, club members: "Manage my membership" opens the cancel steps
+     (a month's pause, then the Level 1 practice pack, with "Cancel my membership" on every step).
+   Every buy link is one setting in AS_CFG. While a link is null its button reads "Opening soon".
+   Prices come from the Baserow Offers list (row 451 for the single check); change them there first.
+   Loaded after club.js and lessons.js (uses LGClub, LGLessons, siBtn, closeSignin, clubDate, esc). */
+
+const AS_CFG={
+  name:"Teacher check",
+  minutes:45,
+  single:{price:"$47", url:null},        /* Joakim's GHL calendar, $47 taken at booking */
+  pack:{price:"$159", url:null},         /* 4 teacher checks, within 12 months */
+  gcr:{price:"$637", url:null},          /* The Guitar Coaching Room, 3 months */
+  practicePack:{price:"$12", url:null},  /* Level 1 practice pack, the cancel downsell */
+  pauseUrl:null,                         /* where a member pauses for a month */
+  cancelUrl:null,                        /* where a member cancels */
+  help:"info@leanguitarist.com",
+  checkpoints:[10,44,112,153,193,209,234,259]
+};
+const AS_USD="Charged in US dollars.";
+
+const LGAssess=(()=>{
+  function member(){ return typeof LGClub!=="undefined" && LGClub.isMember(); }
+  function uid(){ return (typeof sbUser!=="undefined" && sbUser && sbUser.id) || ""; }
+  /* the last exercise number a lesson reaches: "11 to 15" -> 15, "10a" -> 10, null -> 0 */
+  function lastEx(l){ const m=String((l&&l.exercises)||"").match(/\d+/g); return m?Math.max.apply(null,m.map(Number)):0; }
+  /* The checkpoint a course lesson completes, or 0: the first checkpoint past every earlier lesson's
+     last exercise and no further than this lesson's. */
+  function checkpointOf(l){
+    if(!l||l.shelf!=="course"||typeof LGLessons==="undefined") return 0;
+    const n=lastEx(l); if(!n) return 0;
+    let before=0;
+    LGLessons.list().forEach(x=>{ if(x.shelf==="course" && x.position<l.position) before=Math.max(before,lastEx(x)); });
+    const c=AS_CFG.checkpoints.find(c=>c>before && c<=n);
+    return c||0;
+  }
+  function skipKey(){ return "lg_as_skip:"+uid(); }
+  function skipped(){ try{ const a=JSON.parse(localStorage.getItem(skipKey())); return Array.isArray(a)?a:[]; }catch(_){ return []; } }
+  function skip(c){ const a=skipped(); if(a.indexOf(c)<0) a.push(c); try{ localStorage.setItem(skipKey(),JSON.stringify(a)); }catch(_){} }
+
+  function buy(o,label,cls){
+    return o.url?'<a class="btn as-btn'+(cls?" "+cls:"")+'" href="'+esc(String(o.url))+'" target="_blank" rel="noopener">'+label+'</a>'
+      :'<button class="btn as-btn'+(cls?" "+cls:"")+'" type="button" disabled>Opening soon</button>';
+  }
+  function offers(){
+    return '<div class="as-opt"><div class="as-row"><b>One teacher check</b><span class="as-price">'+AS_CFG.single.price+'</span></div>'+
+        '<p>'+AS_CFG.minutes+' minutes on Zoom. A teacher watches you play, answers your questions and gives you a plan for what to work on next.</p>'+
+        buy(AS_CFG.single,"Book my teacher check")+'</div>'+
+      '<div class="as-opt"><div class="as-row"><b>4 teacher checks</b><span class="as-price">'+AS_CFG.pack.price+'</span></div>'+
+        '<p>Use them any time within 12 months. Save $29. Unused checks refunded on request.</p>'+
+        buy(AS_CFG.pack,"Get 4 teacher checks","ghost")+'</div>'+
+      '<div class="as-opt"><div class="as-row"><b>The Guitar Coaching Room</b><span class="as-price">'+AS_CFG.gcr.price+'</span></div>'+
+        '<p>3 months of live small-group coaching with a teacher, twice a week.</p>'+
+        buy(AS_CFG.gcr,"Join the Coaching Room","ghost")+'</div>'+
+      '<p class="as-usd">'+AS_USD+'</p>';
+  }
+  function guide(){
+    return '<div class="as-guide"><b>Before your teacher check</b><ol>'+
+      '<li>Join from a laptop or desktop, not a phone. The bigger screen lets you see the teacher\'s hands, and lets them see yours.</li>'+
+      '<li>Tune up and have your guitar and pick ready.</li>'+
+      '<li>In Zoom, turn on <b>Original sound for musicians</b> so your guitar comes through clearly. Look for it at the top of the meeting window and click it to On. If it isn\'t there, click the small arrow next to the microphone, choose <b>Audio settings</b>, then under <b>Audio profile</b> tick <b>Original sound for musicians</b>, <b>High-fidelity music mode</b> and <b>Echo cancellation</b>.</li>'+
+      '<li>Have one exercise or song ready to play.</li></ol>'+
+      '<p class="as-usd">Stuck on the setup? Email <span class="as-mail">'+esc(AS_CFG.help)+'</span> and we\'ll help.</p></div>';
+  }
+
+  /* ---------- the lesson page slot ---------- */
+  function slotHtml(l){
+    if(!member()||!l) return "";
+    const c=checkpointOf(l);
+    if(c && LGLessons.isDone(l.id) && skipped().indexOf(c)<0){
+      const i=AS_CFG.checkpoints.indexOf(c)+1;
+      return '<div class="card as-card as-check" id="asCheck"><div class="k">Checkpoint '+i+' of '+AS_CFG.checkpoints.length+'</div>'+
+        '<h3>You\'ve reached exercise '+c+'</h3>'+
+        '<p>A good moment for a teacher check. It\'s optional: your next lessons are open either way.</p>'+
+        offers()+
+        '<button class="btn ghost as-btn" type="button" onclick="asOpen()">How to get ready</button>'+
+        '<button class="silink as-skip" type="button" onclick="asSkip('+c+')">Not now, carry on</button></div>';
+    }
+    return '<div class="card as-card" id="asLesson"><div class="k">'+esc(AS_CFG.name)+'</div>'+
+      '<h3>Get a teacher\'s plan for your next level</h3>'+
+      '<p>'+AS_CFG.minutes+' minutes on Zoom with a Lean Guitarist teacher. Play what you\'re working on, and leave with what to fix and what to practise next.</p>'+
+      '<button class="btn ghost as-btn" type="button" onclick="asOpen()">See the options</button></div>';
+  }
+  let slotLesson=null;
+  function extras(l){ slotLesson=l?l.id:null; watch(); return '<div id="asSlot">'+slotHtml(l)+'</div>'; }
+  function refresh(){
+    const s=document.getElementById("asSlot"); if(!s||slotLesson==null||typeof LGLessons==="undefined") return;
+    const h=slotHtml(LGLessons.byId(slotLesson));
+    if(s.innerHTML!==h) s.innerHTML=h;
+  }
+  /* The lesson ticks itself done without redrawing the screen: its meter changes, so watch that. */
+  let mo=null;
+  function watch(){
+    if(mo) return;
+    try{ mo=new MutationObserver(()=>{ if(document.getElementById("asSlot")) refresh(); }); }catch(_){ return; }
+    const t=document.getElementById("t-lesson"); if(t) mo.observe(t,{subtree:true,childList:true,characterData:true});
+  }
+  if(typeof LGClub!=="undefined") LGClub.onChange(()=>{ refresh(); manageRedraw(); });
+
+  /* ---------- the sheet ---------- */
+  function sheet(html){
+    const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
+    b.innerHTML=html; g.style.display="flex";
+    const first=b.querySelector("a,button:not([disabled])"); if(first){ try{ first.focus({preventScroll:true}); }catch(_){} }
+  }
+  function open(){
+    sheet('<div class="k as-sheet">'+esc(AS_CFG.name)+'</div>'+
+      '<h2 class="gateh" id="siTitle">Get a teacher\'s plan for your next level</h2>'+
+      '<p class="gatep">A Lean Guitarist teacher watches you play, answers your questions and tells you what to fix and what to practise to reach the next level.</p>'+
+      offers()+guide()+siBtn("Not now","closeSignin()","ghost"));
+  }
+
+  /* ---------- the cancel steps ---------- */
+  let manageStep="";
+  function plusMonth(d){ const x=new Date(d.getTime()); const day=x.getDate(); x.setMonth(x.getMonth()+1); if(x.getDate()<day) x.setDate(0); return x; }
+  function cancelBtn(){ return siBtn("Cancel my membership","asManage('cancel')","ghost"); }
+  function manage(step){
+    const end=LGClub.endDate(), st=LGClub.status();
+    if(!member()||!end){ manageStep=""; if(typeof showSignin==="function") showSignin("account"); return; }
+    if(!step) step=(st==="trial"||st==="cancelled")?(st==="cancelled"?"cancelled":"pack"):"pause";
+    manageStep=step;
+    const head='<div class="k as-sheet as-manage">Your membership</div>';
+    if(step==="cancelled"){
+      sheet(head+'<h2 class="gateh" id="siTitle">You\'ve cancelled</h2><p class="gatep">'+esc(clubLine())+'</p>'+siBtn("Back to the app","closeSignin()"));
+      return;
+    }
+    if(step==="pause"){
+      const back=clubDate(plusMonth(end));
+      sheet(head+'<h2 class="gateh" id="siTitle">Before you go</h2>'+
+        '<p class="gatep">Busy month? Pause instead and keep your progress.</p>'+
+        '<div class="as-opt"><b>Pause for one month</b><p>No charge for a month. Your payments start again on '+esc(back)+', at $19 a month. Cancel any time before then.</p>'+
+        (AS_CFG.pauseUrl?'<a class="btn as-btn" href="'+esc(String(AS_CFG.pauseUrl))+'" target="_blank" rel="noopener">Pause my membership</a>'
+          :'<p class="as-usd">To pause, email <span class="as-mail">'+esc(AS_CFG.help)+'</span> and ask for a one-month pause.</p>')+'</div>'+
+        siBtn("No thanks","asManage('pack')","ghost")+cancelBtn());
+      return;
+    }
+    if(step==="pack"){
+      sheet(head+'<h2 class="gateh" id="siTitle">Keep practising on your own</h2>'+
+        '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b><span class="as-price">'+AS_CFG.practicePack.price+'</span></div>'+
+        '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment.</p>'+
+        buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p></div>'+
+        cancelBtn()+siBtn("Keep my membership","closeSignin()","ghost"));
+      return;
+    }
+    /* cancel */
+    sheet(head+'<h2 class="gateh" id="siTitle">Cancel my membership</h2>'+
+      '<p class="gatep">Your club lessons, weekly class and new training stay open until '+esc(clubDate(end))+', the end of the time you\'ve paid for. Your progress stays saved.</p>'+
+      (AS_CFG.cancelUrl?'<a class="btn sibtn as-btn" id="asCancelGo" href="'+esc(String(AS_CFG.cancelUrl))+'" target="_blank" rel="noopener">Cancel my membership</a>'
+        :'<p class="gatep">To cancel, email <span class="as-mail">'+esc(AS_CFG.help)+'</span> from the email you joined with.</p>')+
+      siBtn("Keep my membership","closeSignin()"));
+  }
+  function manageRedraw(){
+    const g=document.getElementById("loginGate"), b=document.getElementById("siBody");
+    if(!manageStep||!g||!b||g.style.display==="none"||!b.querySelector(".as-manage")) return;
+    manage(member()?manageStep:"");
+  }
+
+  return { extras, refresh, open, manage, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, cfg:AS_CFG };
+})();
+
+function asLessonExtras(l){ return LGAssess.extras(l); }
+function asOpen(){ LGAssess.open(); }
+function asSkip(c){ LGAssess.skip(c); }
+function asManage(step){ LGAssess.manage(step); }

@@ -979,6 +979,106 @@ try {
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 6. the teacher check and the cancel steps (AS) ----------
+// Members only, so the walk never reaches them. The test plays a club member in the page and answers the
+// lesson, progress and access reads itself, as in section 5. Buy links are switched on by hand in the page
+// (one setting each) and checked, not opened.
+try {
+  const p = page;
+  await fresh(p);
+  const L = [
+    { id: 9101, shelf: 'course', position: 1, level: 1, skill: 'picking', title: 'AS lesson one', exercises: null, seconds: 60, free: true },
+    { id: 9102, shelf: 'course', position: 2, level: 1, skill: 'picking', title: 'AS lesson two', exercises: '6 to 10', seconds: 60, free: false },
+    { id: 9103, shelf: 'course', position: 3, level: 1, skill: 'picking', title: 'AS lesson three', exercises: '10a to 12', seconds: 60, free: false },
+  ];
+  let member = true, status = 'active', srvProg = [];
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  await p.route(/\/rest\/v1\/lessons\?/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(L) }));
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); } return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); });
+  await p.route(/\/rest\/v1\/lesson_progress/, r => { const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); if (r.request().method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? null : srvProg) }); held++; return r.fulfill({ status: 200, contentType: 'application/json', body: '[{"lesson_id":0}]' }); });
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(10 * 864e5), club_status: status } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
+
+  await signIn();
+  const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
+  row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
+
+  // a member, lesson not done: the small card, which opens the sheet with the three offers and the guide
+  await p.evaluate(() => flOpen(9103)); await sleep(500);
+  let t = await txt('#asSlot');
+  row(/Teacher check/.test(t) && /45 minutes on Zoom/.test(t), 'Teacher check: a member sees the card on a lesson page', t.slice(0, 90));
+  await p.tap('#asLesson .as-btn'); await sleep(200);
+  let sh = await txt('#siBody');
+  row((await gate()) && /One teacher check \$47/.test(sh) && /4 teacher checks \$159/.test(sh) && /Coaching Room \$637/.test(sh) && /Original sound for musicians/.test(sh) && /Charged in US dollars/.test(sh) && !/US\$|A\$/.test(sh), 'Teacher check: See the options opens the three offers and the Zoom guide', sh.slice(0, 120));
+  const soon = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length);
+  row(soon === 3, 'Teacher check: with no buy links set, the three buttons read Opening soon', soon + ' of 3');
+  await p.evaluate(() => closeSignin());
+  await p.evaluate(() => { LGAssess.cfg.single.url = 'https://example.com/teacher-check'; LGAssess.cfg.pack.url = 'https://example.com/teacher-check-4'; LGAssess.cfg.gcr.url = 'https://example.com/coaching-room'; asOpen(); }); await sleep(200);
+  const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
+  row(links.length === 3 && links.every(x => / _blank$/.test(x)), 'Teacher check: with buy links set, each button goes to its checkout in a new tab', links.join(' | '));
+  await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
+  row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
+
+  // the checkpoint lesson done: the checkpoint card with the three offers, and skip
+  srvProg = [{ lesson_id: 9102, position_s: 0, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
+  await p.evaluate(async () => { await LGLessons.loadProg(true); flOpen(9102); }); await sleep(600);
+  t = await txt('#asSlot');
+  row(/Checkpoint 1 of 8/.test(t) && /exercise 10/.test(t) && /\$47/.test(t) && /\$159/.test(t) && /\$637/.test(t) && /Not now, carry on/.test(t), 'Teacher check: a done checkpoint lesson shows the checkpoint card', t.slice(0, 110));
+  const next = await p.$('#t-lesson .fl-nextbtn');
+  row(!!next, 'Teacher check: Next lesson stays open beside the checkpoint (nothing locked)', String(!!next));
+  await p.tap('#asCheck .as-btn.ghost:has-text("How to get ready")'); await sleep(200);
+  sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
+  row(/Before your teacher check/.test(sh), 'Teacher check: How to get ready opens the guide', sh.slice(0, 60));
+  await p.tap('#asCheck .as-skip'); await sleep(200);
+  t = await txt('#asSlot');
+  row(!/Checkpoint/.test(t) && /Teacher check/.test(t), 'Teacher check: Not now, carry on hides the checkpoint card', t.slice(0, 60));
+
+  // a checkpoint lesson that ticks itself done while open: the card appears without a redraw
+  srvProg = [];
+  await p.evaluate(async () => { localStorage.removeItem('lg_as_skip:as-test-user'); await LGLessons.loadProg(true); flOpen(9102); }); await sleep(800);
+  const before = /Checkpoint/.test(await txt('#asSlot'));
+  await p.evaluate(() => { for (let s = 0; s <= 56; s++) LGLessons._onTime(s, 60); }); await sleep(500);
+  t = await txt('#asSlot');
+  row(!before && /Checkpoint 1 of 8/.test(t), 'Teacher check: the checkpoint card appears when the lesson ticks itself done at 90%', `before ${before}, after "${t.slice(0, 30)}"`);
+
+  // not in the club: nothing shows
+  member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
+  row(!/Teacher check|Checkpoint/.test(await txt('#asSlot')), 'Teacher check: not shown to a player outside the club', (await txt('#asSlot')) || 'empty');
+
+  // the cancel steps: pause, then the practice pack, cancel on every step
+  member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+  await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
+  sh = await txt('#siBody');
+  row(/Pause for one month/.test(sh) && /start again on \d+ \w+ 20\d\d, at \$19 a month/.test(sh) && /Cancel my membership/.test(sh), 'Cancel steps: Manage my membership opens the pause first, with cancel on the screen', sh.slice(0, 130));
+  await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
+  sh = await txt('#siBody');
+  row(/Level 1 practice pack \$12/.test(sh) && /Cancel my membership/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
+  await p.tap('#siBody button:has-text("Cancel my membership")'); await sleep(200);
+  sh = await txt('#siBody');
+  row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
+  await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
+  row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
+  await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#siBody button:has-text("Cancel my membership")'); await sleep(150);
+  row(/Cancel my membership/.test(await txt('#siTitle')), 'Cancel steps: cancel straight from the pause step', await txt('#siTitle'));
+  await p.evaluate(() => closeSignin());
+  status = 'trial'; await signIn(); await p.evaluate(() => asManage()); await sleep(200);
+  sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
+  row(!/Pause for one month/.test(sh) && /practice pack/.test(sh), 'Cancel steps: on the 7-day trial there is no pause, the pack comes first', sh.slice(0, 80));
+  status = 'cancelled'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+  const hasManage = /Manage my membership/.test(await txt('#siBody'));
+  await p.evaluate(() => asManage()); await sleep(200); sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
+  row(hasManage && /You've cancelled/.test(sh), 'Cancel steps: already cancelled says so', sh.slice(0, 80));
+  member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+  row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
+  await p.evaluate(() => { closeSignin(); LGAssess.cfg.single.url = null; LGAssess.cfg.pack.url = null; LGAssess.cfg.gcr.url = null; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+} catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
