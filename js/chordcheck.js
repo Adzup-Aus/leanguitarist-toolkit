@@ -9,7 +9,7 @@
    label the chord, numbers {strings, rings, muted, wrong, missed}) and its minutes count
    as practice (plAdd "drill"). Loaded after chordlib.js, hear.js and drill.js. */
 const CC_KEY="lg_cc_chord", CC_MAIN=["G","C","D","Em"];
-const FINGER_NAMES=["","index finger","middle finger","ring finger","little finger"];
+const CC_FINGERS=["","index finger","middle finger","ring finger","little finger"];
 const cc={chord:(function(){ const c=LS.get(CC_KEY,"G"); return typeof c==="string"&&c.length<8?c:"G"; })(),
   phase:"ready", /* ready, listen, done, nomic */
   lis:null, chk:null, res:{}, doneAt:0, starting:false, startedAt:0, lvl:-90, lastPick:0};
@@ -92,13 +92,13 @@ function ccTips(){
     const name=ccStringName(s);
     if(r.result==="skipped"){ out.push(`The ${name} string: not heard. Pick it on its own and let it ring.`); return; }
     if(r.result==="wrong"){
-      out.push(f>0?`The ${name} string sounded like ${r.heard}, not ${ccNote(s,f)}. Check your ${FINGER_NAMES[sh.fingers[s]]||"finger"} is on fret ${f}.`
+      out.push(f>0?`The ${name} string sounded like ${r.heard}, not ${ccNote(s,f)}. Check your ${CC_FINGERS[sh.fingers[s]]||"finger"} is on fret ${f}.`
                   :`The ${name} string sounded like ${r.heard}, not ${ccNote(s,0)}. It may be out of tune: check it with the tuner.`);
       return;
     }
     /* muted: its own finger not pressing, or a finger from a string beside it leaning on it */
-    const lean=[s-1,s+1].filter(n=>n>=0&&n<6&&sh.frets[n]>0&&sh.fingers[n]).map(n=>`your ${FINGER_NAMES[sh.fingers[n]]} on the ${ccStringName(n)} string`);
-    if(f>0) out.push(`The ${name} string is muted. Press it with the tip of your ${FINGER_NAMES[sh.fingers[s]]||"finger"}, just behind fret ${f}${lean.length?`, and keep ${lean.join(" and ")} off it`:""}.`);
+    const lean=[s-1,s+1].filter(n=>n>=0&&n<6&&sh.frets[n]>0&&sh.fingers[n]).map(n=>`your ${CC_FINGERS[sh.fingers[n]]} on the ${ccStringName(n)} string`);
+    if(f>0) out.push(`The ${name} string is muted. Press it with the tip of your ${CC_FINGERS[sh.fingers[s]]||"finger"}, just behind fret ${f}${lean.length?`, and keep ${lean.join(" and ")} off it`:""}.`);
     else out.push(`The ${name} string is muted. ${lean.length?`Arch ${lean.join(" and ")} so only the fingertip touches its own string`:"Keep your fingers off it"}: this string rings open.`);
   });
   return out;
