@@ -25,7 +25,8 @@ const LGExercises=(()=>{
   }
 
   let rows={}, rowsFor="", loading=null, lastLoad=0;
-  const saving={};   /* "lesson:exercise" -> promise chain, one save at a time per box */
+  const saving={};   /* "user|lesson:exercise" -> promise chain, one save at a time per box and player */
+  const changed={};  /* "user|lesson:exercise" -> when this device last changed the box (not stored) */
 
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
@@ -52,7 +53,7 @@ const LGExercises=(()=>{
     if(!signedIn()) return Promise.resolve(rows);
     if(loading) return loading;
     if(!force && Date.now()-lastLoad<15000) return Promise.resolve(rows);
-    const u=uid();
+    const u=uid(), started=Date.now();
     loading=(async()=>{
       cost("exercises: read ticks");
       try{
@@ -62,7 +63,9 @@ const LGExercises=(()=>{
         lastLoad=Date.now();
         const got={};
         (data||[]).forEach(r=>{ got[key(r.lesson_id,r.exercise)]={done_at:r.done_at||null}; });
-        Object.keys(rows).forEach(k=>{ if(rows[k]&&rows[k].dirty) got[k]=rows[k]; });
+        /* this device's own change wins when it is not saved yet, or was made after this read started
+           (a read that began before a tap must not undo the tap when it lands after the save) */
+        Object.keys(rows).forEach(k=>{ if(rows[k]&&(rows[k].dirty||(changed[u+"|"+k]||0)>=started)) got[k]=rows[k]; });
         rows=got; keep();
         Object.keys(rows).forEach(k=>{ if(rows[k].dirty){ const [l,...x]=k.split(":"); save(Number(l),x.join(":")); } });
       }catch(e){ if(!missingTable(e)) err("exercises: read ticks",e); }
@@ -74,14 +77,15 @@ const LGExercises=(()=>{
 
   function save(lesson,ex){
     if(!signedIn()) return Promise.resolve(false);
-    const k=key(lesson,ex);
-    const run=(saving[k]||Promise.resolve()).then(()=>doSave(lesson,ex),()=>doSave(lesson,ex));
-    saving[k]=run.catch(()=>false);
+    const u=uid(), q=u+"|"+key(lesson,ex);
+    const run=(saving[q]||Promise.resolve()).then(()=>doSave(lesson,ex,u),()=>doSave(lesson,ex,u));
+    saving[q]=run.catch(()=>false);
     return run;
   }
-  async function doSave(lesson,ex){
-    if(!signedIn()) return false;
-    const u=uid(), k=key(lesson,ex), mine=rows[k]; if(!mine||!mine.dirty) return true;
+  async function doSave(lesson,ex,u){
+    /* the save belongs to the player who made the change: if another player is signed in now, it is dropped */
+    if(!signedIn() || uid()!==u) return false;
+    const k=key(lesson,ex), mine=rows[k]; if(!mine||!mine.dirty) return true;
     const snap=Object.assign({},mine);
     cost("exercises: save tick");
     try{
@@ -89,14 +93,16 @@ const LGExercises=(()=>{
       const {error}=await sb.from("exercise_progress").upsert(rec,{onConflict:"user_id,lesson_id,exercise"});
       if(error) throw error;
       if(uid()!==u) return false;
+      failNote(false);
       const now=rows[k]||{};
       if(now.done_at===snap.done_at){ rows[k]={done_at:snap.done_at||null}; keep(); }
       else setTimeout(()=>save(lesson,ex),0);
       return true;
     }catch(e){
       /* refused by the database (not a member any more): show the account's own state again */
+      if(uid()!==u) return false; /* a reply for a player who has since signed out changes nothing here */
       if(String((e&&e.code)||"")==="42501"){ delete rows[k]; keep(); lastLoad=0; load(true); return false; }
-      if(!missingTable(e)) err("exercises: save tick",e);
+      if(!missingTable(e)){ err("exercises: save tick",e); failNote(true); }
       return false;
     }
   }
@@ -106,6 +112,7 @@ const LGExercises=(()=>{
     readRows();
     const k=key(lesson,ex), on=!isDone(lesson,ex);
     rows[k]={done_at:on?new Date().toISOString():null, dirty:true};
+    changed[uid()+"|"+k]=Date.now();
     keep(); drawBox(l); save(lesson,ex);
     if(typeof LGLessons!=="undefined" && LGLessons.redrawRows) LGLessons.redrawRows();
   }
@@ -118,6 +125,9 @@ const LGExercises=(()=>{
     const c=count(l); if(!c.all||!c.done) return "";
     return c.done+" of "+c.all+" exercise"+(c.all===1?"":"s");
   }
+  /* a save that did not reach the account (no connection): say so; it is sent again on return */
+  let saveFailed=false;
+  function failNote(on){ if(saveFailed===on) return; saveFailed=on; const n=document.getElementById("feFail"); if(n) n.style.display=on?"":"none"; }
   function boxHtml(l){
     const xs=expand(l.exercises), c=count(l);
     return '<div class="fe-head"><b>Exercises</b><span id="feCount">'+c.done+' of '+c.all+' done</span></div>'+
@@ -126,6 +136,7 @@ const LGExercises=(()=>{
         return '<button class="fe-ex'+(on?" on":"")+'" type="button" role="checkbox" aria-checked="'+on+'" data-l="'+Number(l.id)+'" data-x="'+esc(x)+'" onclick="feToggle(this.dataset.l,this.dataset.x)">'+
           '<span class="fe-box" aria-hidden="true">'+(on?"&#10003;":"")+'</span>Exercise '+esc(x)+'</button>';
       }).join("")+'</div>'+
+      '<p class="fe-note fe-fail" id="feFail"'+(saveFailed?'':' style="display:none"')+'>Not saved to your account yet. It will save when you\'re back online.</p>'+
       '<p class="fe-note">Tick each exercise once you can play it. The lesson itself ticks at 90% watched, or with Mark as done.</p>';
   }
   /* The lesson screen: one tick box for each exercise in the range. */
@@ -139,7 +150,10 @@ const LGExercises=(()=>{
     l=l||lessonOf(b.dataset.l);
     if(!l || Number(b.dataset.l)!==Number(l.id)) return;
     if(!open(l)){ b.remove(); return; }
+    /* keep the keyboard focus on the same box after a redraw */
+    const f=document.activeElement, fx=f&&b.contains(f)&&f.dataset?f.dataset.x:null;
     b.innerHTML=boxHtml(l);
+    if(fx!=null){ const n=[...b.querySelectorAll(".fe-ex")].find(x=>x.dataset.x===fx); if(n) n.focus(); }
   }
   function redraw(){
     const b=document.getElementById("feBox"); if(b) drawBox();
@@ -148,8 +162,11 @@ const LGExercises=(()=>{
 
   document.addEventListener("visibilitychange",()=>{
     if(document.visibilityState==="hidden"){ Object.keys(rows).forEach(k=>{ if(rows[k].dirty){ const [l,...x]=k.split(":"); save(Number(l),x.join(":")); } }); return; }
-    if(signedIn() && document.getElementById("feBox")) load();
+    /* back in the app: read the account's ticks again now, so a change made on another device shows */
+    const tab=(document.querySelector(".tab.active")||{}).id;
+    if(signedIn() && (tab==="t-lesson"||tab==="t-lessons")) load(true);
   });
+  window.addEventListener("online",()=>{ if(!signedIn()) return; Object.keys(rows).forEach(k=>{ if(rows[k].dirty){ const [l,...x]=k.split(":"); save(Number(l),x.join(":")); } }); });
 
   /* signed in or out, or the club changed: this player's ticks */
   if(typeof LGClub!=="undefined") LGClub.onChange(()=>{ readRows(); if(signedIn()) load(true); else redraw(); });

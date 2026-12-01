@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m, extra = '') => { console.log((c ? 'PASS ' : 'FA
 // the app's own parser, from js/exercises.js
 globalThis.document = { addEventListener() {}, getElementById() { return null; } };
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
-const LGExercises = new Function(readFileSync(join(ROOT, 'js', 'exercises.js'), 'utf8') + '; return LGExercises;')();
+const LGExercises = new Function('window', readFileSync(join(ROOT, 'js', 'exercises.js'), 'utf8') + '; return LGExercises;')({ addEventListener() {} });
 const expand = LGExercises.expand;
 
 // ---------- the range rules on their own ----------

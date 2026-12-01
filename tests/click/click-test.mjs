@@ -999,10 +999,12 @@ try {
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); return J(r, 200, l && (member || l.free) ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
-  await p.route(/\/rest\/v1\/exercise_progress/, r => {
+  let getGate = null, postGate = null, postAnswer = null; // set by the timing checks below
+  await p.route(/\/rest\/v1\/exercise_progress/, async r => {
     const m = r.request().method();
-    if (m === 'GET') return J(r, 200, ex.map(x => ({ lesson_id: x.lesson_id, exercise: x.exercise, done_at: x.done_at })));
+    if (m === 'GET') { const snap = ex.map(x => ({ lesson_id: x.lesson_id, exercise: x.exercise, done_at: x.done_at })); if (getGate) await getGate; return J(r, 200, snap); }
     held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    if (postGate) { const g = postGate, a = postAnswer; postGate = null; postAnswer = null; await g; if (a === 'refuse') return J(r, 403, { code: '42501', message: 'new row violates row-level security policy for table "exercise_progress"' }); if (a === 'offline') return r.abort('internetdisconnected'); }
     const recs = [].concat(b);
     for (const rec of recs) {
       const l = L.find(x => x.id === rec.lesson_id), xs = l ? (feRange(l.exercises)) : [];
@@ -1016,6 +1018,7 @@ try {
   const signIn = (id) => p.evaluate(async (id) => { sbUser = { id, email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); await LGLessons.load(true); await LGExercises.load(true); }, id);
   const boxes = () => p.evaluate(() => [...document.querySelectorAll('#feBox .fe-ex')].map(b => ({ x: b.dataset.x, on: b.getAttribute('aria-checked') === 'true' })));
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const on2 = bx => bx.filter(b => b.on).map(b => b.x).join(', ') || 'none';
 
   // a member: one box per exercise in the range
   member = true; await signIn('click-test-fe-user');
@@ -1040,6 +1043,39 @@ try {
   await p.evaluate(async () => { await LGExercises.load(true); flOpen(9202); }); await sleep(600);
   bx = await boxes();
   row(bx.filter(b => b.on).map(b => b.x).join(',') === '11,13', 'Exercise ticks: a tick and an un-tick made on another device show here', 'ticked: ' + bx.filter(b => b.on).map(b => b.x).join(', '));
+  // a read that started before a tap and lands after its save does not undo the tap
+  { let open; getGate = new Promise(res => { open = res; });
+    const pending = p.evaluate(() => LGExercises.load(true));
+    await sleep(150); await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(500);
+    getGate = null; open(); await pending; await sleep(300);
+    const b2 = await boxes();
+    row(b2.find(b => b.x === '12').on && !!(ex.find(x => x.exercise === '12') || {}).done_at, 'Exercise ticks: a tap made while the ticks are still loading stays ticked', 'ticked: ' + on2(b2));
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(400); }
+  // the keyboard focus stays on the box after a tap
+  await p.focus('#feBox .fe-ex[data-x="11"]'); await p.keyboard.press('Space'); await sleep(300);
+  const fx = await p.evaluate(() => (document.activeElement || {}).dataset ? document.activeElement.dataset.x : null);
+  await p.keyboard.press('Space'); await sleep(300);
+  row(fx === '11', 'Exercise ticks: the keyboard focus stays on the box after ticking it with the keyboard', 'focus on ' + fx);
+  // a save that cannot reach the account says so, and goes when the connection is back
+  { let open; postGate = new Promise(res => { open = res; }); postAnswer = 'offline';
+    await p.tap('#feBox .fe-ex[data-x="12"]'); open(); await sleep(600);
+    const note = await p.evaluate(() => { const n = document.getElementById('feFail'); return n && n.style.display !== 'none' ? n.innerText : ''; });
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(600);
+    const note2 = await p.evaluate(() => { const n = document.getElementById('feFail'); return n && n.style.display !== 'none' ? n.innerText : ''; });
+    const r13b = ex.find(x => x.exercise === '12');
+    row(/Not saved to your account yet/.test(note) && !note2 && r13b && !!r13b.done_at, 'Exercise ticks: a save with no connection says "Not saved to your account yet", then saves once back online', `"${note}", then ${note2 ? 'still showing' : 'gone'}, account ${r13b && r13b.done_at ? 'ticked' : 'not ticked'}`);
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(400); }
+  // a shared phone: a late refusal for the first player does not wipe the next player's tick
+  { let open; postGate = new Promise(res => { open = res; }); postAnswer = 'refuse';
+    await p.tap('#feBox .fe-ex[data-x="11"]'); await sleep(200);
+    const keep1 = ex; ex = [];
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user-2', email: 'click-test2@example.com' }; accessOk = true; await LGClub.refresh(); await LGExercises.load(true); flOpen(9202); }); await sleep(600);
+    await p.tap('#feBox .fe-ex[data-x="11"]'); await sleep(200);
+    open(); await sleep(900);
+    const b3 = await boxes();
+    row(b3.find(b => b.x === '11').on && ex.some(x => x.exercise === '11' && x.done_at), "Exercise ticks: on a shared phone, a late refusal for the first player does not undo the next player's tick", 'second player ticked: ' + on2(b3));
+    ex = keep1;
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user', email: 'click-test@example.com' }; await LGClub.refresh(); await LGExercises.load(true); flOpen(9202); }); await sleep(500); }
   // a lesson with no range shows no boxes
   await p.evaluate(() => flOpen(9203)); await sleep(600);
   row(!(await p.$('#feBox')), 'Exercise ticks: a lesson with no exercise range shows no boxes', String(!!(await p.$('#feBox'))));
