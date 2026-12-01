@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/songmap.css">
 <link rel="stylesheet" href="css/strumvis.css">
 <link rel="stylesheet" href="css/fc.css">
+<link rel="stylesheet" href="css/fl.css">
 <!-- Pinned: sb_publishable_ keys require supabase-js >= 2.111.0. Do not float this to @2. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
 <!-- Sign-in gate before the first paint: when the sign-in library loaded and no session is
@@ -43,6 +44,9 @@
   <section id="t-home" class="tab active"></section>
   <section id="t-tools" class="tab"><div class="tabhead"><div class="k">Everything for practice</div><h2>Tools</h2></div><div id="toolList" class="hm-tools"></div></section>
 
+  <!-- LESSONS (FL, js/lessons.js) -->
+  <section id="t-lessons" class="tab"></section>
+  <section id="t-lesson" class="tab"></section>
   <!-- ROUTINE and DRILL (F6, js/routine.js and js/drill.js) -->
   <section id="t-routine" class="tab"><div class="tabhead"><div class="k">10 minutes a day</div><h2>Today's Routine</h2></div><div id="routineBox"></div></section>
   <section id="t-drill" class="tab"><div class="tabhead"><div class="k">1 minute, 2 chords</div><h2>Chord Change Drill</h2><p>How many clean changes can you make in a minute? Tap once for each one. Your scores make the graph below.</p></div><div id="drillBox"></div></section>
@@ -188,6 +192,7 @@
 <script src="js/mic.js"></script>
 <script src="js/tuner.js"></script>
 <script src="js/practice-log.js"></script>
+<script src="js/lessons.js"></script>
 <script src="js/drill.js"></script>
 <script src="js/routine.js"></script>
 <script src="js/home.js"></script>

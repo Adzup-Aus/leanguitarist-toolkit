@@ -94,7 +94,7 @@ if(typeof module!=="undefined" && module.exports){
    An entry made while signed out joins the account of the next player who signs in
    on this device, as the ticks do (F1). */
 const PL_KEY="lg_plog", PL_RUN_KEY="lg_plog_run";
-const PL_KINDS=["timer","tick","routine","drill","metronome","playalong","tuner","song"];
+const PL_KINDS=["timer","tick","routine","drill","metronome","playalong","tuner","song","lesson"];
 function plStore(){ return (typeof LS!=="undefined") ? LS : {get:(k,d)=>d,set:()=>{}}; }
 function plLoad(){ const a=plStore().get(PL_KEY,[]); return Array.isArray(a)?a:[]; }
 function plSave(a){ plStore().set(PL_KEY,a); }
