@@ -388,6 +388,8 @@ Each session updates its own row when it ends.
 
 ## Settled questions
 
+- **Cliff's test sign-in for the app is cliffcoelho@gmail.com** (Cliff, 1 Dec 2026: "Use that from now on"). It is on the buyer list. Every phone check asked of Cliff uses it, and the emailed 6-digit code is the one step that cannot be skipped.
+
 Nothing needs confirmation. Settled:
 - The teacher review price is US$47 a review (Cliff set it on 12 Nov 2026; row 451 in the
   Baserow Offers list; the US$19 and US$39-a-month prices were dropped that day). F11 uses the
