@@ -10,7 +10,7 @@
    Loaded after club.js and practice-log.js, before home.js. */
 
 const FL_CACHE_KEY="lg_lessons";        /* the published list, so the tab draws at once and offline */
-const FL_CHUNK=5;                        /* seconds per part in the watched record */
+const FL_CHUNK=1;                        /* seconds per part in the watched record */
 const FL_DONE_SHARE=0.9;                 /* done at 90% watched */
 const FL_PLAYERJS="https://assets.mediadelivery.net/playerjs/player-0.1.0.min.js";
 const FL_SHELVES=[
@@ -22,7 +22,7 @@ const FL_SKILLS=["getting started","picking","chord shapes","chord changes","rhy
 
 const LGLessons=(()=>{
   let list=[], loaded=false, loading=null, lastLoad=0;
-  let prog={}, progFor="", progLoading=null, lastProg=0;
+  let prog={}, progFor="", progLoading=null, lastProg=0, progLoadedFor="";
   const filt={shelf:"course", level:0, skill:""};
   let cur=null;      /* the lesson on screen: {id, url, expires, reason, player, last, dur, pending, flushT} */
   const saving={};   /* lesson id -> promise chain, one save at a time per lesson */
@@ -44,7 +44,9 @@ const LGLessons=(()=>{
     loading=(async()=>{
       cost("lessons: read list");
       try{
-        const {data,error}=await sb.from("lessons").select("id,shelf,position,level,skill,title,exercises,seconds,summary,chords,app_tools,practice_tool,practice_setting,practice_bpm,book_pages,printable_path,free").eq("published",true).order("shelf").order("position");
+        /* signed out: titles only (section 5b); signed in: the lesson details too */
+        const cols=signedIn()?"id,shelf,position,level,skill,title,exercises,seconds,summary,chords,app_tools,practice_tool,practice_setting,practice_bpm,book_pages,printable_path,free":"id,shelf,position,level,skill,title,free";
+        const {data,error}=await sb.from("lessons").select(cols).eq("published",true).order("shelf").order("position");
         if(error) throw error;
         list=(data||[]).filter(l=>l&&l.id!=null&&l.position!=null);
         loaded=true; lastLoad=Date.now();
@@ -84,9 +86,12 @@ const LGLessons=(()=>{
         const got={};
         (data||[]).forEach(r=>{ got[r.lesson_id]=r; });
         /* keep what this device has not saved yet; take the account's copy for everything else */
-        Object.keys(prog).forEach(id=>{ const p=prog[id]; if(p&&p.dirty){ const r=got[id]||{}; got[id]=Object.assign({},p,{seen:p.reset?p.seen:orHex(p.seen,r.seen), position_s:p.position_s}); } });
-        Object.keys(got).forEach(id=>{ const r=got[id]; got[id]={position_s:r.position_s||0, seen:r.seen||"", watched_s:r.watched_s||0, done_at:r.done_at||null, dirty:!!r.dirty, doneSet:!!r.doneSet, reset:!!r.reset}; });
-        prog=got; progKeep();
+        Object.keys(prog).forEach(id=>{ const p=prog[id]; if(p&&p.dirty){ const r=got[id]||{}; got[id]=Object.assign({},p,{seen:p.mark==="undo"?p.seen:orHex(p.seen,r.seen), done_at:p.mark?p.done_at:(r.done_at||null)}); } });
+        Object.keys(got).forEach(id=>{ const r=got[id]; got[id]={position_s:r.position_s||0, seen:r.seen||"", watched_s:r.watched_s||0, done_at:r.done_at||null, dirty:!!r.dirty, mark:r.mark||null}; });
+        const doneBefore=doneKey();
+        prog=got; progKeep(); progLoadedFor=u;
+        /* Home's Today's lesson follows the account, also when this device had none of it yet */
+        if(typeof renderHome==="function" && doneKey()!==doneBefore) setTimeout(renderHome,0);
         Object.keys(prog).forEach(id=>{ if(prog[id].dirty) save(Number(id)); });
       }catch(e){ if(!missingTable(e)) err("lessons: read progress",e); }
       return prog;
@@ -95,16 +100,18 @@ const LGLessons=(()=>{
     return progLoading;
   }
   function p(id){ progRead(); return prog[id]||{position_s:0, seen:"", watched_s:0, done_at:null}; }
+  function doneKey(){ return Object.keys(prog).filter(id=>prog[id]&&prog[id].done_at).sort().join(","); }
   const isDone=id=>!!p(id).done_at;
 
-  /* The watched record: one bit for each 5-second part, as hex. */
+  /* The watched record: one bit for each second, as hex. */
   function setBit(hex,i){ const ci=i>>2; let a=hex.padEnd(ci+1,"0").split(""); a[ci]=(parseInt(a[ci],16)|(1<<(i&3))).toString(16); return a.join(""); }
   function bitsOn(hex){ let n=0; for(const c of String(hex||"")){ let v=parseInt(c,16)||0; while(v){ n+=v&1; v>>=1; } } return n; }
   function orHex(a,b){ a=String(a||""); b=String(b||""); const n=Math.max(a.length,b.length); let o=""; for(let i=0;i<n;i++) o+=((parseInt(a[i]||"0",16)|parseInt(b[i]||"0",16))).toString(16); return o; }
   function share(id,dur){ const parts=Math.max(1,Math.ceil((dur||(byId(id)||{}).seconds||0)/FL_CHUNK)); return Math.min(1,bitsOn(p(id).seen)/parts); }
 
-  /* Saves one lesson's progress: reads the account's row, joins this device's watched parts to
-     it, writes it back. A tick or un-tick made here wins; otherwise the earlier done date stays. */
+  /* Saves one lesson's progress through public.lesson_progress_save(), which joins the seconds
+     watched to the account's in one step, so two devices saving together never undo each other.
+     The done date changes only with a mark: "done" or "undo" (by hand) or "auto" (90% watched). */
   function save(id){
     if(!signedIn()) return Promise.resolve(false);
     const run=(saving[id]||Promise.resolve()).then(()=>doSave(id),()=>doSave(id));
@@ -117,31 +124,23 @@ const LGLessons=(()=>{
     const snap=JSON.parse(JSON.stringify(mine));
     cost("lessons: save progress");
     try{
-      const {data:row,error}=await sb.from("lesson_progress").select("seen,done_at").eq("lesson_id",id).maybeSingle();
+      const {data,error}=await sb.rpc("lesson_progress_save",{p_lesson:id, p_seen:snap.seen||"", p_position:Math.max(0,Math.min(21600,Math.round(snap.position_s||0))), p_mark:snap.mark||null});
       if(error) throw error;
-      const seen=snap.reset?snap.seen:orHex(snap.seen,row&&row.seen);
-      const done=snap.doneSet?snap.done_at:((row&&row.done_at)||snap.done_at||null);
-      const rec={position_s:Math.max(0,Math.min(21600,Math.round(snap.position_s||0))), seen, watched_s:Math.min(21600,bitsOn(seen)*FL_CHUNK), done_at:done, updated_at:new Date().toISOString()};
-      let res;
-      if(row) res=await sb.from("lesson_progress").update(rec).eq("lesson_id",id).eq("user_id",u).select("lesson_id");
-      else{
-        res=await sb.from("lesson_progress").insert(Object.assign({user_id:u, lesson_id:id},rec)).select("lesson_id");
-        if(res.error&&String(res.error.code)==="23505") res=await sb.from("lesson_progress").update(rec).eq("lesson_id",id).eq("user_id",u).select("lesson_id");
-      }
-      if(res.error) throw res.error;
-      if(uid()!==u) return false;
+      if(uid()!==u||!data) return false;
       const now=prog[id]||{};
-      /* anything that changed while the save was on its way stays waiting for the next one */
       const same=JSON.stringify(now)===JSON.stringify(snap);
-      prog[id]=Object.assign({},now,{seen:same?seen:orHex(seen,now.seen), done_at:now.doneSet&&!same?now.done_at:done, watched_s:rec.watched_s, dirty:!same, doneSet:same?false:now.doneSet, reset:same?false:now.reset});
+      const mark=now.mark===snap.mark?null:now.mark; /* a mark is sent once */
+      /* anything that changed while the save was on its way stays waiting for the next one */
+      prog[id]=same?{position_s:data.position_s||0, seen:data.seen||"", watched_s:data.watched_s||0, done_at:data.done_at||null, dirty:false, mark:null}
+        :Object.assign({},now,{seen:mark==="undo"?now.seen:orHex(data.seen,now.seen), done_at:mark?now.done_at:(data.done_at||null), watched_s:data.watched_s||0, dirty:true, mark});
       progKeep();
       if(!same) setTimeout(()=>save(id),0);
       return true;
     }catch(e){ if(!missingTable(e)) err("lessons: save progress",e); return false; }
   }
-  function change(id,fn){ progRead(); const x=Object.assign({position_s:0,seen:"",watched_s:0,done_at:null},prog[id]||{}); fn(x); x.dirty=true; prog[id]=x; progKeep(); }
+  function change(id,fn){ progRead(); const x=Object.assign({position_s:0,seen:"",watched_s:0,done_at:null,mark:null},prog[id]||{}); fn(x); x.dirty=true; prog[id]=x; progKeep(); }
   function setDone(id,on){
-    change(id,x=>{ x.doneSet=true; x.done_at=on?new Date().toISOString():null; if(!on){ x.seen=""; x.reset=true; } });
+    change(id,x=>{ x.mark=on?"done":"undo"; x.done_at=on?new Date().toISOString():null; if(!on) x.seen=""; });
     save(id); redraw(); if(typeof renderHome==="function") renderHome();
   }
 
@@ -149,6 +148,7 @@ const LGLessons=(()=>{
   function canPlay(l){ return !!l && signedIn() && (member()||l.free); }
   function today(){
     const c=course(); if(!c.length) return null;
+    if(signedIn() && progLoadedFor!==uid()) return null; /* never from progress that has not arrived yet */
     return c.find(l=>!isDone(l.id))||null;
   }
 
@@ -179,7 +179,7 @@ const LGLessons=(()=>{
     else change(id,x=>{ x.position_s=Math.round(sec); });
     cur.last=sec;
     if(!isDone(id) && share(id,cur.dur)>=FL_DONE_SHARE){
-      change(id,x=>{ x.done_at=new Date().toISOString(); x.doneSet=true; });
+      change(id,x=>{ x.done_at=new Date().toISOString(); x.mark="auto"; });
       save(id); toast("Lesson done. Nice work"); drawMeter(); redraw(); if(typeof renderHome==="function") renderHome();
     }
     if(!cur.flushT) cur.flushT=setTimeout(()=>{ if(cur) cur.flushT=null; flush(false); },15000);
@@ -220,8 +220,11 @@ const LGLessons=(()=>{
     try{
       const pl=new lib.Player(document.getElementById("flFrame"));
       me.player=pl;
-      pl.on("ready",()=>{
+      pl.on("ready",async()=>{
         if(cur!==me) return;
+        /* resume from the account's position, so a fresh device waits for it first. Under 5 s
+           starts at the beginning; within the last 10 s it starts again, as the lesson was finished. */
+        if(signedIn() && progLoadedFor!==uid()) { try{ await loadProg(true); }catch(_){} if(cur!==me) return; }
         const at=p(id).position_s||0, d=me.dur||l.seconds||0;
         if(at>5 && (!d || at<d-10)) try{ pl.setCurrentTime(at); }catch(_){}
         pl.on("timeupdate",t=>{ if(cur===me) onTime(Number(t&&t.seconds)||0, Number(t&&t.duration)||0); });
@@ -232,7 +235,8 @@ const LGLessons=(()=>{
   }
 
   /* ---------- screens ---------- */
-  function mins(s){ const m=Math.max(1,Math.round((s||0)/60)); return m+" min"; }
+  /* "Exercises 11 to 15 · 6 min · picking", leaving out what is not known (signed out: the skill only) */
+  function meta(l){ return [l.exercises?"Exercises "+esc(String(l.exercises)):"", l.seconds?Math.max(1,Math.round(l.seconds/60))+" min":"", l.skill?esc(String(l.skill)):""].filter(Boolean).join(" &middot; "); }
   function tick(id){ return isDone(id)?'<span class="fl-tick" aria-label="Done">&#10003;</span>':""; }
   function lockHtml(l,reason){
     if(!signedIn() || reason==="signin"){
@@ -240,14 +244,14 @@ const LGLessons=(()=>{
         (typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club"}):'<button class="btn" type="button" onclick="showSignin(\'signin\')">Sign in</button>');
     }
     if(reason==="notbuyer") return '<div class="card fl-lock"><p>This email isn\'t on our buyer list, so lessons can\'t open here. Contact info@leanguitarist.com if you bought with it.</p></div>';
-    if(reason==="missing") return '<div class="card fl-lock"><p>This lesson isn\'t ready to watch yet. Please try again later.</p></div>';
+    if(reason==="missing"||reason==="unavailable") return '<div class="card fl-lock"><p>This lesson isn\'t ready to watch yet. Please try again later.</p></div>';
     return typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club to watch this lesson"}):"";
   }
   function row(l){
     const lock=!canPlay(l), free=l.free&&!member();
     return '<button class="fl-row'+(isDone(l.id)?" done":"")+'" type="button" onclick="flOpen('+Number(l.id)+')">'+
       '<span class="fl-num">'+(l.shelf==="course"?Number(l.position):"&#9654;")+'</span>'+
-      '<span class="fl-txt"><b>'+esc(String(l.title))+'</b><small>'+(l.exercises?"Exercises "+esc(String(l.exercises))+" &middot; ":"")+mins(l.seconds)+(l.skill?" &middot; "+esc(String(l.skill)):"")+'</small></span>'+
+      '<span class="fl-txt"><b>'+esc(String(l.title))+'</b><small>'+meta(l)+'</small></span>'+
       (isDone(l.id)?tick(l.id):free?'<span class="fl-free">Free</span>':lock?'<span class="fl-lockico" aria-label="Locked"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 0 1 4 0v2h-4z"/></svg></span>':'')+
       '</button>';
   }
@@ -294,10 +298,10 @@ const LGLessons=(()=>{
     box.innerHTML=
       '<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button>'+
       '<div class="tabhead"><div class="k">'+(l.shelf==="course"?"Level "+Number(l.level)+" &middot; lesson "+Number(l.position):esc(sh.label))+'</div><h2>'+esc(String(l.title))+'</h2>'+
-      '<p>'+(l.exercises?"Exercises "+esc(String(l.exercises))+" &middot; ":"")+mins(l.seconds)+(l.skill?" &middot; "+esc(String(l.skill)):"")+'</p></div>'+
+      '<p>'+meta(l)+'</p></div>'+
       '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,signedIn()?"club":"signin"))+'</div>'+
       (canPlay(l)?'<div class="fl-meter" id="flMeter"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
-      (l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
+      (signedIn()&&l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
       (nextL?'<button class="btn fl-nextbtn" type="button" onclick="flOpen('+Number(nextL.id)+')">Next lesson: '+esc(String(nextL.title))+'</button>':"");
     if(canPlay(l)){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
   }
@@ -324,7 +328,9 @@ const LGLessons=(()=>{
     const u=uid(), m=member();
     if(u===seenUser && m===seenMember) return;
     const wasPlaying=cur&&cur.player;
+    const userChanged=u!==seenUser;
     seenUser=u; seenMember=m; progRead();
+    if(userChanged) load(true); /* the lesson details come with sign-in */
     if(u) loadProg(true);
     const tab=(document.querySelector(".tab.active")||{}).id;
     if(tab==="t-lesson" && openId!=null){ if(!wasPlaying||!canPlay(byId(openId))){ stopPlayer(); renderLesson(openId); } }
@@ -364,7 +370,7 @@ function flTodayCard(){
   return '<button class="card fl-today" type="button" onclick="flOpen('+Number(t.id)+')">'+
     '<span class="k">Today\'s lesson &middot; level '+Number(t.level)+', lesson '+Number(t.position)+'</span>'+
     '<b>'+esc(String(t.title))+'</b>'+
-    '<small>'+(t.exercises?"Exercises "+esc(String(t.exercises))+" &middot; ":"")+Math.max(1,Math.round((t.seconds||0)/60))+' min'+(open?"":t.free?" &middot; free to try":" &middot; in the Lean Guitarist Club")+'</small>'+
+    '<small>'+[t.exercises?"Exercises "+esc(String(t.exercises)):"", t.seconds?Math.max(1,Math.round(t.seconds/60))+" min":"", open?"":t.free?"free to try":"in the Lean Guitarist Club"].filter(Boolean).join(" &middot; ")+'</small>'+
     '<span class="btn fl-watch">'+(open?"Watch":"See the lesson")+'</span></button>';
 }
 LGLessons.load();

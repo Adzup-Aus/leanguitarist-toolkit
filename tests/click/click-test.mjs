@@ -529,6 +529,16 @@ try {
     writes.push({ m, body }); held++;
     return r.fulfill({ status: m === 'POST' ? 201 : 200, contentType: 'application/json', body: JSON.stringify([{ lesson_id: body.lesson_id || 0 }]) });
   });
+  // saves go through public.lesson_progress_save(): answered here the way the database merges them
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    writes.push({ m: 'RPC', body: { lesson_id: b.p_lesson, mark: b.p_mark, seen: b.p_seen } });
+    let row = srvProg.find(x => x.lesson_id === b.p_lesson); if (!row) { row = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null }; srvProg.push(row); }
+    const or = (a, c) => { let o = ''; for (let i = 0; i < Math.max(a.length, c.length); i++) o += (parseInt(a[i] || '0', 16) | parseInt(c[i] || '0', 16)).toString(16); return o; };
+    row.position_s = b.p_position || 0; row.seen = b.p_mark === 'undo' ? '' : or(row.seen || '', b.p_seen || '');
+    if (b.p_mark === 'undo') row.done_at = null; else if (b.p_mark === 'done' || b.p_mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+  });
   await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
@@ -543,7 +553,7 @@ try {
   row(/3 lessons/.test(t) && /Level 1/.test(t) && /Level 2/.test(t) && /Already a member\? Sign in/.test(t), 'Lessons: signed out, titles by level with the club card', t.slice(0, 120));
   await p.tap('#t-lessons .fl-row >> nth=0'); await sleep(300);
   t = await txt('#t-lesson');
-  row((await tab()) === 't-lesson' && !(await p.$('#flFrame')) && /Sign in or join to watch/.test(t), 'Lessons: signed out, a lesson shows its title and the sign-in card, no player', t.slice(0, 100));
+  row((await tab()) === 't-lesson' && !(await p.$('#flFrame')) && /Sign in or join to watch/.test(t) && !/What it teaches|A test lesson/.test(t), 'Lessons: signed out, a lesson shows its title and the sign-in card, no player and no lesson details', t.slice(0, 100));
   const nb = await p.evaluate(() => document.querySelector('#nav-lessons').classList.contains('on'));
   row(nb, 'Lessons: the bottom bar lights Lessons on the lesson screen', String(nb));
   await p.tap('#t-lesson .fl-back'); await sleep(200);
@@ -580,8 +590,9 @@ try {
   await sleep(600);
   const st = await p.evaluate(() => ({ done: LGLessons.isDone(9002), share: LGLessons.share(9002, 60), btn: (document.getElementById('flDone') || {}).innerText || '', meter: (document.getElementById('flMeter') || {}).innerText || '' }));
   row(!!fr && st.done && st.share >= 0.9 && /Done/.test(st.btn), 'Lessons: a member watches 90% and the lesson ticks', `share ${Math.round(st.share * 100)}%, button "${st.btn.trim()}"`);
-  const wrote = writes.find(w => w.body && w.body.lesson_id === 9002 && w.body.done_at) || writes.find(w => w.m === 'PATCH' && w.body.done_at);
-  row(!!wrote, 'Lessons: the tick is saved to the account', wrote ? `${wrote.m} lesson_progress done_at ${String(wrote.body.done_at).slice(0, 16)}` : 'no write');
+  const wrote = writes.find(w => w.body && w.body.lesson_id === 9002 && w.body.mark === 'auto');
+  const kept = srvProg.find(x => x.lesson_id === 9002);
+  row(!!wrote && kept && kept.done_at, 'Lessons: the tick is saved to the account', wrote ? `lesson_progress_save mark "auto", account done ${String(kept && kept.done_at).slice(0, 16)}` : 'no save');
   await p.evaluate(() => switchTab('home')); await sleep(300);
   await sleep(1500);
   const pl = plRows.filter(e => e.kind === 'lesson').reduce((a, e) => a + (e.seconds || 0), 0);
@@ -594,11 +605,11 @@ try {
   const re = await p.evaluate(() => LGLessons.isDone(9002));
   row(!un && re, 'Lessons: Mark as done and undo by hand', `after undo ${un}, after mark ${re}`);
   // a second device: the account says lesson 3 is done, and its resume point
-  srvProg = [{ lesson_id: 9003, position_s: 30, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 30, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }]);
   await p.evaluate(async () => { await LGLessons.loadProg(true); switchTab('lessons'); }); await sleep(300);
   const d3 = await p.evaluate(() => LGLessons.isDone(9003)); t = await txt('#t-lessons .fl-sum');
   row(d3 && /done/.test(t), 'Lessons: a tick made on another device shows here', t.slice(0, 60));
-  srvProg = [{ lesson_id: 9003, position_s: 30, seen: '', watched_s: 0, done_at: null, updated_at: iso(0) }];
+  srvProg = srvProg.filter(x => x.lesson_id !== 9003).concat([{ lesson_id: 9003, position_s: 30, seen: '', watched_s: 0, done_at: null, updated_at: iso(0) }]);
   await p.evaluate(async () => { await LGLessons.loadProg(true); window.__flSeek = null; flOpen(9003); }); await sleep(900);
   const seek = await p.evaluate(() => window.__flSeek);
   row(seek === 30, 'Lessons: a lesson resumes where the player got to', 'player moved to ' + seek + ' s');
@@ -606,7 +617,7 @@ try {
   member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club/.test(await txt('#t-lesson')), 'Lessons: membership ends while watching, the lesson locks', (await txt('#t-lesson')).slice(0, 70));
   await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
-  for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+  for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();

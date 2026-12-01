@@ -45,9 +45,12 @@ create index if not exists lessons_shelf_order on public.lessons (shelf, course_
 
 alter table public.lessons enable row level security;
 revoke all on public.lessons from anon, authenticated;
+-- Signed out: the titles and how they are arranged (shelf, level, skill) only (section 5b).
+grant select (id, shelf, course_order, position, level, skill, title, published, free) on public.lessons to anon;
+-- Signed-in buyers: the lesson details too.
 grant select (id, shelf, course_order, position, level, skill, title, exercises, seconds, summary, chords,
   skill_level, app_tools, practice_tool, practice_setting, practice_bpm, book_pages, printable_path,
-  published, free, updated_at) on public.lessons to anon, authenticated;
+  published, free, updated_at) on public.lessons to authenticated;
 grant all on public.lessons to service_role;
 drop policy if exists "lessons: read published" on public.lessons;
 create policy "lessons: read published" on public.lessons for select to anon, authenticated using (published);
@@ -63,6 +66,22 @@ create table if not exists private.lesson_videos (
 alter table private.lesson_videos add column if not exists library_id text not null default '825533';
 revoke all on private.lesson_videos from public, anon, authenticated;
 alter table private.lesson_videos enable row level security;
+
+-- The Bunny Stream libraries, and whether "Embed view token authentication" is on in each. A
+-- player address is given only for a video in a library where it is on, so every address stops
+-- working when its 6 hours are up. Set token_on to true in the same step as switching it on in Bunny.
+create table if not exists private.bunny_libraries (
+  library_id text primary key,
+  token_on boolean not null default false,
+  note text,
+  updated_at timestamptz not null default now()
+);
+revoke all on private.bunny_libraries from public, anon, authenticated;
+alter table private.bunny_libraries enable row level security;
+insert into private.bunny_libraries (library_id, token_on, note) values
+  ('825533', false, 'LEA112 Lean Guitarist Club - course library (one region): the club library'),
+  ('825510', false, 'the first upload library, to be deleted after the re-hosting; never switched on')
+on conflict (library_id) do nothing;
 
 -- Lessons kept out of the library whatever the cards say (duplicates until the videos are
 -- compared, commercial songs until the legal check passes them). One row each; delete the row
@@ -204,15 +223,17 @@ create table if not exists public.lesson_progress (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   lesson_id integer not null references public.lessons(id) on delete cascade,
   position_s integer not null default 0,  -- where the player got to, to resume
-  seen text not null default '',          -- which 5-second parts were watched: hex, one bit a part
-  watched_s integer not null default 0,   -- seconds watched (parts seen x 5)
+  seen text not null default '',          -- which seconds were watched: hex, one bit a second
+  watched_s integer not null default 0,   -- seconds watched (bits set in seen)
   done_at timestamptz,                    -- ticked done (90% watched, or by hand); null = not done
   updated_at timestamptz not null default now(),
   primary key (user_id, lesson_id),
   constraint lesson_progress_pos_ok check (position_s between 0 and 21600),
-  constraint lesson_progress_seen_ok check (length(seen) <= 1100 and seen ~ '^[0-9a-f]*$'),
+  constraint lesson_progress_seen_ok check (length(seen) <= 5400 and seen ~ '^[0-9a-f]*$'),
   constraint lesson_progress_watched_ok check (watched_s between 0 and 21600)
 );
+alter table public.lesson_progress drop constraint if exists lesson_progress_seen_ok;
+alter table public.lesson_progress add constraint lesson_progress_seen_ok check (length(seen) <= 5400 and seen ~ '^[0-9a-f]*$');
 alter table public.lesson_progress enable row level security;
 revoke all on public.lesson_progress from anon, authenticated;
 grant select, delete on public.lesson_progress to authenticated;
@@ -233,14 +254,75 @@ create policy "lesson_progress: change own" on public.lesson_progress for update
 create policy "lesson_progress: remove own" on public.lesson_progress for delete to authenticated
   using (user_id = (select auth.uid()));
 
+-- Hex bit sets: the union of two, and how many bits are set.
+create or replace function public.lesson_hex_or(a text, b text)
+returns text
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare n integer; o text := ''; i integer;
+begin
+  a := coalesce(a, ''); b := coalesce(b, ''); n := greatest(length(a), length(b));
+  for i in 1..n loop
+    o := o || to_hex(('x' || lpad(coalesce(nullif(substr(a, i, 1), ''), '0'), 8, '0'))::bit(32)::integer
+                   | ('x' || lpad(coalesce(nullif(substr(b, i, 1), ''), '0'), 8, '0'))::bit(32)::integer);
+  end loop;
+  return o;
+end;
+$$;
+create or replace function public.lesson_hex_bits(a text)
+returns integer
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(sum(length(replace((('x' || lpad(c, 8, '0'))::bit(32)::integer)::bit(4)::text, '0', ''))), 0)::integer
+    from regexp_split_to_table(coalesce(a, ''), '') c where c <> '';
+$$;
+
+-- Saves one lesson's progress for the signed-in player in one step, so two devices saving at the
+-- same moment never undo each other: the seconds watched are joined to what the account has, and
+-- the done date changes only on p_mark: 'done' (ticked by hand) or 'auto' (90% watched) keep an
+-- earlier date or set now, 'undo' clears it and the seconds watched, null leaves it as it is.
+-- Runs as the player, so the table's own rules (own rows, buyers only) apply.
+create or replace function public.lesson_progress_save(p_lesson integer, p_seen text, p_position integer, p_mark text)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare r public.lesson_progress;
+begin
+  if p_mark is not null and p_mark not in ('done', 'auto', 'undo') then raise exception 'lesson_progress_save: unknown mark %', p_mark; end if;
+  if coalesce(p_seen, '') !~ '^[0-9a-f]*$' or length(coalesce(p_seen, '')) > 5400 then raise exception 'lesson_progress_save: bad seen'; end if;
+  insert into public.lesson_progress as lp (user_id, lesson_id, position_s, seen, watched_s, done_at, updated_at)
+  values (auth.uid(), p_lesson, greatest(0, least(21600, coalesce(p_position, 0))),
+          case when p_mark = 'undo' then '' else coalesce(p_seen, '') end,
+          least(21600, case when p_mark = 'undo' then 0 else public.lesson_hex_bits(p_seen) end),
+          case when p_mark in ('done', 'auto') then now() end, now())
+  on conflict (user_id, lesson_id) do update set
+    position_s = excluded.position_s,
+    seen = case when p_mark = 'undo' then '' else public.lesson_hex_or(lp.seen, excluded.seen) end,
+    watched_s = least(21600, case when p_mark = 'undo' then 0 else public.lesson_hex_bits(public.lesson_hex_or(lp.seen, excluded.seen)) end),
+    done_at = case when p_mark = 'undo' then null when p_mark in ('done', 'auto') then coalesce(lp.done_at, now()) else lp.done_at end,
+    updated_at = now()
+  returning * into r;
+  return jsonb_build_object('lesson_id', r.lesson_id, 'position_s', r.position_s, 'seen', r.seen, 'watched_s', r.watched_s, 'done_at', r.done_at);
+end;
+$$;
+revoke all on function public.lesson_progress_save(integer, text, integer, text) from public, anon;
+grant execute on function public.lesson_progress_save(integer, text, integer, text) to authenticated;
+grant execute on function public.lesson_hex_or(text, text), public.lesson_hex_bits(text) to authenticated;
+
 -- ---------------------------------------------------------------- the player address
 -- Returns {ok:true, url, expires, signed} or {ok:false, reason}:
 --   signin (not signed in), notbuyer (email not on the buyer list), club (not in the club and the
---   lesson is not the free taster), missing (no such published lesson or no video yet).
+--   lesson is not the free taster), missing (no such published lesson or no video yet),
+--   unavailable (the video's library does not enforce the token yet, or the key is not in).
 -- The address is signed for 6 hours: token = SHA-256 hex of (token key, video id, expiry), Bunny's
 -- embed view token authentication. The key is private.app_secrets 'bunny_embed_token_key', entered
--- by Cliff. Until it is there the address is returned unsigned ("signed": false); it still goes only
--- to members, and the video id stays private.
+-- by Cliff. No address is given without it, or for a library where Bunny does not check the token.
 create or replace function public.lesson_play(p_lesson integer)
 returns jsonb
 language plpgsql
@@ -261,12 +343,13 @@ begin
   if not (v_member or v_free) then return jsonb_build_object('ok', false, 'reason', 'club'); end if;
   select v.video_id, v.library_id into v_vid, v_lib from private.lesson_videos v where v.lesson_id = p_lesson;
   if v_vid is null then return jsonb_build_object('ok', false, 'reason', 'missing'); end if;
-  v_exp := extract(epoch from now() + interval '6 hours')::bigint;
-  select s.value into v_key from private.app_secrets s where s.name = 'bunny_embed_token_key';
-  if v_key is null then
-    return jsonb_build_object('ok', true, 'signed', false, 'expires', v_exp,
-      'url', 'https://iframe.mediadelivery.net/embed/' || v_lib || '/' || v_vid);
+  -- only a library where Bunny enforces the token, and only with the key: never an address that keeps working
+  if not exists (select 1 from private.bunny_libraries b where b.library_id = v_lib and b.token_on) then
+    return jsonb_build_object('ok', false, 'reason', 'unavailable');
   end if;
+  select s.value into v_key from private.app_secrets s where s.name = 'bunny_embed_token_key';
+  if v_key is null then return jsonb_build_object('ok', false, 'reason', 'unavailable'); end if;
+  v_exp := extract(epoch from now() + interval '6 hours')::bigint;
   return jsonb_build_object('ok', true, 'signed', true, 'expires', v_exp,
     'url', 'https://iframe.mediadelivery.net/embed/' || v_lib || '/' || v_vid
       || '?token=' || encode(sha256(v_key || convert_to(v_vid || v_exp::text, 'UTF8')), 'hex')
@@ -282,9 +365,9 @@ alter table public.practice_log drop constraint if exists practice_log_kind_ok;
 alter table public.practice_log add constraint practice_log_kind_ok
   check (kind in ('timer','tick','routine','drill','metronome','playalong','tuner','song','lesson'));
 
--- Check (the last line should show 2 tables, 3 functions, 5 policies, 4 holds):
+-- Check (the last line should show 2 tables, 6 functions, 5 policies, 4 holds):
 select
   (select count(*) from information_schema.tables where table_schema = 'public' and table_name in ('lessons','lesson_progress')) as tables,
-  (select count(*) from pg_proc where proname in ('lessons_sync','lesson_play','lesson_skill')) as functions,
+  (select count(*) from pg_proc where proname in ('lessons_sync','lesson_play','lesson_skill','lesson_progress_save','lesson_hex_or','lesson_hex_bits')) as functions,
   (select count(*) from pg_policies where tablename in ('lessons','lesson_progress')) as policies,
   (select count(*) from private.lesson_holds) as holds;

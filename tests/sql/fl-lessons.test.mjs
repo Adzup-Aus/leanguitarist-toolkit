@@ -34,9 +34,14 @@ const cards = JSON.parse(readFileSync(cardsFile, 'utf8')).results.filter(r => v(
   id: r.id, order: r.Order, title: r['Lesson title'], exercises: r.Exercises, seconds: r['Length (seconds)'], summary: r['What it teaches'],
   chords: r.Chords, skill_level: v(r['Skill level']), app_tools: v(r['App tools']) || [], practice_tool: v(r['Practice tool']),
   practice_setting: r['Practice setting'], practice_bpm: r['Practice tempo (bpm)'], book_pages: r['Book pages'], status: v(r.Status), video_id: r['Bunny video id'], link: r['Bunny link'], songs: v(r['Songs named']) }));
+// the held cards made otherwise eligible (Hosted, with a video), so the holds alone must keep them out
+for (const c of cards) if ([25, 27, 59, 60].includes(c.id)) { c.status = 'Hosted'; c.video_id = c.video_id || 'held-video-' + c.id; c.link = 'https://iframe.mediadelivery.net/embed/825510/' + c.video_id; }
+// a card naming Knockin' on Heaven's Door is held by rule
+const kn = cards.find(c => c.status === 'Hosted' && ![25, 27, 59, 60].includes(c.id) && c.id !== 67); kn.songs = "Knockin' on Heaven's Door - Bob Dylan";
 const res = (await q(`select public.lessons_sync($1::jsonb) as r`, [JSON.stringify(cards)]))[0].r;
 console.log('sync:', JSON.stringify(res));
-const hosted = cards.filter(c => c.status === 'Hosted' && c.video_id && ![25,27,59,60].includes(c.id)).length;
+const hosted = cards.filter(c => c.status === 'Hosted' && c.video_id && ![25,27,59,60].includes(c.id) && c !== kn).length;
+ok(!(await q(`select published from public.lessons where id = $1`, [kn.id]))[0].published, 'a card naming Knockin\' on Heaven\'s Door is held');
 ok(res.published === hosted, 'published = hosted cards not held', `${res.published} vs ${hosted}`);
 ok(res.free === 67, 'free taster is the lowest Order: row 67, Guitar Basics', String(res.free));
 let e; try { await q(`select public.lessons_sync('[]'::jsonb)`); } catch (x) { e = x; } ok(!!e, 'a copy with fewer than 10 cards changes nothing', e && e.message);
@@ -46,10 +51,13 @@ ok((await q(`select count(*)::int n from public.lessons where id in (65,66,67) a
 console.log('skills:', [...new Set(lv.map(x => x.skill))].join(', '));
 // anon
 const as = async (claims, s, p) => { await db.exec(`set role ${claims.role || 'anon'}`); await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(claims)]); try { return (await db.query(s, p)).rows; } finally { await db.exec('reset role'); } };
+let err;
 const anonRows = await as({ role: 'anon' }, `select id, title from public.lessons`);
+try { err = null; await as({ role: 'anon' }, `select summary from public.lessons limit 1`); } catch (x) { err = x.message; } ok(!!err, 'signed out cannot read lesson summaries (titles only)', err);
+try { err = null; await as({ role: 'anon' }, `select chords, exercises, seconds from public.lessons limit 1`); } catch (x) { err = x.message; } ok(!!err, 'signed out cannot read chords, exercises or length', err);
 ok(anonRows.length === res.published, 'signed out reads the published titles only', String(anonRows.length));
 ok(!anonRows.some(r => [25,27,59,60].includes(r.id)), 'held lessons not shown');
-let err; try { await as({ role: 'anon' }, `select * from private.lesson_videos`); } catch (x) { err = x.message; } ok(!!err, 'signed out cannot read video ids', err);
+try { err = null; await as({ role: 'anon' }, `select * from private.lesson_videos`); } catch (x) { err = x.message; } ok(!!err, 'signed out cannot read video ids', err);
 try { err = null; await as({ role: 'authenticated', sub: '00000000-0000-0000-0000-000000000001', email: 'a@x.com' }, `select video_id from private.lesson_videos`); } catch (x) { err = x.message; } ok(!!err, 'signed in cannot read video ids', err);
 // people
 const U = n => '00000000-0000-0000-0000-00000000000' + n;
@@ -59,7 +67,11 @@ const member = { role: 'authenticated', sub: U(1), email: 'member@x.com' }, buye
 const other = lv.find(x => x.position === 5);
 const otherId = (await q(`select id from public.lessons where position = 5 and shelf='course'`))[0].id;
 const play = async (who, id) => (await as(who, `select public.lesson_play($1) as r`, [id]))[0].r;
-let p = await play(member, otherId); ok(p.ok && /iframe\.mediadelivery\.net\/embed\/825510\//.test(p.url) && p.signed === false, 'member gets the address in the library its Bunny link names (unsigned until the key is in)', p.url);
+let p = await play(member, otherId); ok(!p.ok && p.reason === 'unavailable', 'no address while the video\'s library does not enforce the token', JSON.stringify(p));
+await db.exec(`update private.bunny_libraries set token_on = true where library_id = '825510'`);
+p = await play(member, otherId); ok(!p.ok && p.reason === 'unavailable', 'no address while the token key is not in (never an unsigned one)', JSON.stringify(p));
+await db.exec(`insert into private.app_secrets values ('bunny_embed_token_key', convert_to('test-key-123','UTF8'))`);
+p = await play(member, otherId); ok(p.ok && /iframe\.mediadelivery\.net\/embed\/825510\//.test(p.url) && p.signed === true, 'member gets a signed address in the library its Bunny link names', p.url.replace(/token=[0-9a-f]+/, 'token=…'));
 const noLink = (await q(`select count(*)::int n from private.lesson_videos where library_id = '825533'`))[0].n;
 ok(noLink === 0, 'every video in the fixture is in the library its link names (825510 today)', String(noLink));
 p = await play(buyer, otherId); ok(!p.ok && p.reason === 'club', 'non-member buyer refused a club lesson', JSON.stringify(p));
@@ -69,7 +81,6 @@ p = await play(stranger, 67); ok(!p.ok && p.reason === 'notbuyer', 'not on the b
 try { err = null; await as({ role: 'anon' }, `select public.lesson_play(64)`); } catch (x) { err = x.message; } ok(!!err, 'signed out cannot call it', err);
 p = await play(member, 25); ok(!p.ok && p.reason === 'missing', 'held lesson refused');
 // signed
-await db.exec(`insert into private.app_secrets values ('bunny_embed_token_key', convert_to('test-key-123','UTF8'))`);
 p = await play(member, otherId);
 const vid = (await q(`select video_id from private.lesson_videos where lesson_id = $1`, [otherId]))[0].video_id;
 const want = createHash('sha256').update('test-key-123' + vid + p.expires).digest('hex');
@@ -82,12 +93,26 @@ ok((await as(buyer, `select * from public.lesson_progress`)).length === 0, 'anot
 try { err = null; await as(buyer, `insert into public.lesson_progress (user_id, lesson_id) values ($1, $2)`, [U(1), otherId]); } catch (x) { err = x.message; } ok(!!err, 'cannot write a row for another account', err);
 try { err = null; await as(stranger, `insert into public.lesson_progress (user_id, lesson_id) values ($1, $2)`, [U(4), otherId]); } catch (x) { err = x.message; } ok(!!err, 'not on the buyer list: cannot save', err);
 const up = await as(buyer, `update public.lesson_progress set done_at = null where user_id = $1 returning 1`, [U(1)]); ok(up.length === 0, 'cannot change another player\'s row');
+// saving through lesson_progress_save: seconds are joined, the done date changes only on a mark
+const sv = async (who, id, seen, pos, mark) => (await as(who, `select public.lesson_progress_save($1, $2, $3, $4) as r`, [id, seen, pos, mark]))[0].r;
+const L2 = (await q(`select id from public.lessons where position = 6 and shelf='course'`))[0].id;
+let r = await sv(member, L2, 'f0', 8, null); ok(r.seen === 'f0' && r.watched_s === 4 && r.done_at === null, 'save: first device saves seconds 4 to 7', JSON.stringify(r));
+r = await sv(member, L2, '0f', 4, null); ok(r.seen === 'ff' && r.watched_s === 8, 'save: a second device saving seconds 0 to 3 at the same time keeps both', JSON.stringify(r));
+r = await sv(member, L2, '', 4, 'auto'); const d1 = r.done_at; ok(!!d1, 'save: 90% watched ticks it', String(d1));
+r = await sv(member, L2, 'ff', 9, null); ok(r.done_at === d1, 'save: a plain save from a device that missed the tick keeps the tick', String(r.done_at));
+r = await sv(member, L2, 'ff', 9, 'undo'); ok(r.done_at === null && r.seen === '' && r.watched_s === 0, 'save: undo clears the tick and the seconds watched', JSON.stringify(r));
+r = await sv(member, L2, '0f', 9, null); ok(r.done_at === null, 'save: a stale plain save after an undo does not bring the tick back', String(r.done_at));
+await sv(buyer, L2, 'ff', 1, 'done'); const mine = (await q(`select done_at from public.lesson_progress where user_id = $1 and lesson_id = $2`, [U(1), L2]))[0];
+ok(mine.done_at === null, 'save: another player\'s save goes to their own row only', 'member row still not done');
+try { err = null; await sv(stranger, L2, 'ff', 1, 'done'); } catch (x) { err = x.message; } ok(!!err, 'save: not on the buyer list cannot save', err);
+try { err = null; await sv(member, L2, 'zz', 1, null); } catch (x) { err = x.message; } ok(!!err, 'save: a bad watched record is refused', err);
+ok((await q(`select public.lesson_hex_bits('f0a') as n`))[0].n === 6 && (await q(`select public.lesson_hex_or('1', 'f8') as o`))[0].o === 'f8', 'hex helpers count and join bits');
 // a card going away keeps the row, unpublished; a hold removed lets it in
 await q(`delete from private.lesson_holds where lesson_id = 27`);
 const res2 = (await q(`select public.lessons_sync($1::jsonb) as r`, [JSON.stringify(cards.filter(c => c.id !== otherId))]))[0].r;
 const gone = (await q(`select published, position from public.lessons where id = $1`, [otherId]))[0];
 ok(gone && gone.published === false && gone.position === null, 'a lesson whose card is gone is unpublished, kept', JSON.stringify(gone));
-ok((await q(`select count(*)::int n from public.lesson_progress`))[0].n === 1, 'its progress is kept');
+ok((await q(`select count(*)::int n from public.lesson_progress where lesson_id = $1`, [otherId]))[0].n === 1, 'its progress is kept');
 // practice_log kind
 ok((await q(`select pg_get_constraintdef(oid) d from pg_constraint where conname='practice_log_kind_ok'`))[0].d.includes('lesson'), 'practice_log takes kind lesson');
 // run the file again
