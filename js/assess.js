@@ -18,7 +18,7 @@ const AS_CFG={
   live:false,
   single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
   pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
-  gcr:{price:"$637", url:null},          /* The Guitar Coaching Room, 3 months: no checkout or delivery yet */
+  gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
   practicePack:{price:"$12", url:"https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6"}, /* Level 1 practice pack */
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
@@ -57,7 +57,7 @@ const LGAssess=(()=>{
         '<p>Use them any time within 12 months. Save $29. Unused checks refunded on request.</p>'+
         buy(AS_CFG.pack,"Get 4 teacher checks","ghost")+'</div>'+
       '<div class="as-opt"><div class="as-row"><b>The Guitar Coaching Room</b><span class="as-price">'+AS_CFG.gcr.price+'</span></div>'+
-        '<p>3 months of live small-group coaching with a teacher, twice a week.</p>'+
+        '<p>13 weeks of live coaching in a group of 3: two 30-minute Zoom lessons with a teacher every week.</p>'+
         buy(AS_CFG.gcr,"Join the Coaching Room","ghost")+'</div>'+
       '<p class="as-usd">'+AS_USD+'</p>';
   }

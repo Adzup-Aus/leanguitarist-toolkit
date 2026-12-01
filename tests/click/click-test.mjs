@@ -1018,12 +1018,12 @@ try {
   const soon = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length);
   row(soon === 3, 'Teacher check: while the switch is off, the three buttons read Opening soon', soon + ' of 3');
   await p.evaluate(() => closeSignin());
-  await p.evaluate(() => { LGAssess.cfg.live = true; LGAssess.cfg.gcr.url = 'https://example.com/coaching-room'; asOpen(); }); await sleep(200);
+  await p.evaluate(() => { LGAssess.cfg.live = true; asOpen(); }); await sleep(200);
   const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
-  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
+  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && /6b0e5e3821a48a3872d2addf/.test(links[2]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
   await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
   row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
-  await p.evaluate(() => { LGAssess.cfg.live = false; LGAssess.cfg.gcr.url = null; });
+  await p.evaluate(() => { LGAssess.cfg.live = false; });
 
   // the checkpoint lesson done: the checkpoint card with the three offers, and skip
   srvProg = [{ lesson_id: 9102, position_s: 0, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
@@ -1094,7 +1094,7 @@ try {
   await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; });
   member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
-  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; LGAssess.cfg.gcr.url = null; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
 
