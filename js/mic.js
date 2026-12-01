@@ -100,6 +100,7 @@
         const e=new Error("microphone request cancelled"); e.name="AbortError"; e.lgGranted=true; throw e;
       }
       stream=s;
+      if(typeof LGSound!=="undefined") LGSound.recording(true);   /* again: a stopStream() while the request waited set it back */
       s.getAudioTracks().forEach(t=>{ t.onended=()=>{ if(stream===s) stopAll("ended"); }; });
       return s;
     })();

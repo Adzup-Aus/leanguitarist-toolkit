@@ -49,12 +49,23 @@ const LGSound=(function(){
         el=document.createElement("audio");
         el.setAttribute("playsinline",""); el.setAttribute("x-webkit-airplay","deny");
         el.disableRemotePlayback=true; el.loop=true; el.preload="auto"; el.src=silentWav();
+        el.setAttribute("aria-hidden","true"); el.style.display="none";
+        (document.body||document.documentElement).appendChild(el);   /* some iOS versions only play an element in the page */
       }
       if(el.paused){ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }
     }catch(e){}
   }
   setType("playback");   /* no gesture needed; plays nothing by itself */
-  document.addEventListener("visibilitychange",()=>{ if(document.hidden&&el){ try{el.pause()}catch(e){} } });
+  /* Paused while the app is hidden; started again when it is shown, so a running metronome or
+     play-along keeps its sound without a new tap (a refused play() waits for the next tap). */
+  let wasOn=false;
+  document.addEventListener("visibilitychange",()=>{
+    if(!el) return;
+    try{
+      if(document.hidden){ wasOn=!el.paused; el.pause(); }
+      else if(wasOn){ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }
+    }catch(e){}
+  });
   return {
     unlock,
     /* mic.js calls this as the microphone opens and closes. */
