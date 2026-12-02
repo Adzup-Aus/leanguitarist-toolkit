@@ -17,7 +17,7 @@ const errs = [];
 async function device(name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const p = await ctx.newPage();
-  p.on('pageerror', e => errs.push(name + ': ' + String(e.message)));
+  p.on('pageerror', e => errs.push(name + ': ' + String(e.message) + ' @ ' + String(e.stack || '').split('\n').slice(0, 4).join(' < ')));
   await p.goto('https://n8n.srv895579.hstgr.cloud/webhook/lea112-test-link?k=' + encodeURIComponent(key) + '&to=' + encodeURIComponent(base));
   await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 90000 });
   await p.evaluate(async () => { await LGClub.refresh(); await LGLessons.load(true); await LGExercises.load(true); await LGLadder.load(true); });
@@ -173,7 +173,10 @@ await A.p.evaluate(async ([l, x, b]) => {
 }, [les.id, exN, before]);
 const after = await A.p.evaluate(async ([l, x]) => { const { data } = await sb.from('exercise_progress').select('lesson_id,exercise,done_at,best_bpm,best_at').eq('lesson_id', l).eq('exercise', x).maybeSingle(); return data; }, [les.id, exN]);
 row(JSON.stringify(after) === JSON.stringify(before), "Clean-up: the account's row for that exercise is back as it was", JSON.stringify(after));
-row(errs.length === 0, 'No script errors on either device', errs.slice(0, 3).join(' | ') || 'none');
+// Bunny's player beacon (assets.mediadelivery.net/rum.js) cannot send while this test takes the browser offline on purpose:
+// that error is the video host's, listed, not counted. Every other script error fails.
+const bunny = errs.filter(e => /mediadelivery\.net\/rum\.js/.test(e)), own = errs.filter(e => !/mediadelivery\.net\/rum\.js/.test(e));
+row(own.length === 0, 'No script errors on either device (apart from the video host\'s beacon while offline)', (own.slice(0, 3).join(' | ') || 'none') + (bunny.length ? `; Bunny's rum.js beacon failed ${bunny.length}x while offline` : ''));
 await browser.close();
 const txt = `FM real sign-in check, ${base}, ${new Date().toISOString()}\n` + out.join('\n');
 console.log(txt); writeFileSync(shots + '/fm-real.txt', txt);
