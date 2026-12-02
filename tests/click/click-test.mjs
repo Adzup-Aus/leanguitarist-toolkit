@@ -1510,7 +1510,8 @@ try {
   const off = gaps.map(g => Math.min(...beats.map(b => Math.abs(g - b))));
   const worst = off.length ? Math.max(...off) * 1000 : 99;
   const shrinking = gaps.every((g, i) => i === 0 || g <= gaps[i - 1] + 0.002);
-  row(gaps.length >= 15 && worst < 2 && shrinking, 'Tempo ladder: the click stays on time at every step (each gap is one beat at a ladder tempo, no jump at a change)', `${clicks.length} clicks, worst ${worst.toFixed(2)} ms off a beat, gaps ${shrinking ? 'only ever shorten' : 'went back up'}`);
+  const heard = [40, 45, 50, 55, 60].filter((b, i) => gaps.some(g => Math.abs(g - beats[i]) < 0.002));
+  row(heard.length === 5 && worst < 2 && shrinking, 'Tempo ladder: the click stays on time at every step (each gap is one beat at a ladder tempo, no jump at a change)', `${clicks.length} clicks, tempos heard ${heard.join(', ')}, worst ${worst.toFixed(2)} ms off a beat, gaps ${shrinking ? 'only ever shorten' : 'went back up'}`);
   const saved = ex.find(x => x.lesson_id === 9301 && x.exercise === '11');
   row(saved && saved.best_bpm === 60 && saved.done_at === null, 'Tempo ladder: the best clean tempo is saved to the account (60), and the tick is left alone', JSON.stringify(saved));
   const tickBtn = await p.$('#fmTick');
