@@ -320,6 +320,7 @@ const LGLessons=(()=>{
       '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,signedIn()?"club":"signin"))+'</div>'+
       (canPlay(l)?'<div class="fl-meter" id="flMeter"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
       (typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
+      (typeof LGLadder!=="undefined"?LGLadder.section(l):"")+ /* FM: the tempo ladder */
       (typeof fpLessonHtml==="function"?fpLessonHtml(l):"")+ /* FP: Practise this and the printables */
       (signedIn()&&l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
       (typeof asLessonExtras==="function"?asLessonExtras(l):"")+
