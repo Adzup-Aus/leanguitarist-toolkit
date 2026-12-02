@@ -1010,7 +1010,7 @@ try {
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const tab = () => p.evaluate(() => (document.querySelector('.tab.active') || {}).id);
   // the new tab a printable opens in: a stand-in that keeps the address it is sent to
-  await p.evaluate(() => { window.__fpTabs = []; window.open = () => { const w = { closed: false, document: { write() {} }, location: {}, close() { w.closed = true; } }; window.__fpTabs.push(w); return w; }; });
+  await p.evaluate(() => { window.__fpTabs = []; window.open = () => { const w = { closed: false, document: { write() {}, close() {} }, location: {}, close() { w.closed = true; } }; window.__fpTabs.push(w); return w; }; });
   const lastTab = () => p.evaluate(() => { const w = window.__fpTabs[window.__fpTabs.length - 1]; return w ? (w.location.href || '') : ''; });
   const go = async id => { await p.evaluate(i => flOpen(i), id); await sleep(500); };
 
@@ -1049,7 +1049,7 @@ try {
   row(/Your practice sheet/.test(t) && !(await p.$('#fpPages')), 'Printables: a reading lesson\'s button opens its sheet', t.slice(0, 70));
   await p.tap('#fpGo'); await sleep(500);
   let href = await lastTab();
-  row(/\/storage\/v1\/object\/sign\/printables\/g4-s1\/p17\.pdf\?token=/.test(href), 'Printables: a member opens the lesson\'s pages through a signed link', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
+  row(/\/storage\/v1\/object\/sign\/printables\/g4-s1\/p17\.pdf\?token=/.test(href) && (await tab()) === 't-lesson', 'Printables: a member opens the lesson\'s pages through a signed link in the new tab (the lesson stays open)', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
   await p.evaluate(() => switchTab('lessons')); await sleep(300);
   t = await txt('#t-lessons .fp-stages');
   row(/Stage practice sheets/.test(t) && (await p.$$('#t-lessons .fp-stage')).length === 7, 'Printables: a member sees the stage practice sheets (stage 8 waits for its checkpoint)', (await p.$$('#t-lessons .fp-stage')).length + ' stages');
@@ -1061,9 +1061,9 @@ try {
   await p.evaluate(() => switchTab('lessons')); await sleep(300);
   row(!(await p.$('#t-lessons .fp-stages')), 'Printables: a buyer outside the club sees no stage sheets', 'none shown');
   await go(9207); t = await txt('#t-lesson .fp-box');
-  row(/opens in the Lean Guitarist Club/.test(t), 'Printables: a buyer outside the club is told the sheet is a club printable', t.slice(0, 90));
-  const before = await p.evaluate(() => window.__fpTabs.length);
-  await p.tap('#fpGo'); await sleep(600);
+  row(/opens in the Lean Guitarist Club/.test(t) && !(await p.$('#fpGo')), 'Printables: a buyer outside the club is told the sheet is a club printable, with no button to tap', t.slice(0, 90));
+  // and if the sheet were asked for anyway (an old screen, a crafted call), storage refuses it
+  await p.evaluate(() => fpOpenSheet(9207)); await sleep(600);
   const after = await p.evaluate(() => ({ n: window.__fpTabs.length, last: window.__fpTabs[window.__fpTabs.length - 1] }));
   row(signs.length === 1 && !signs[0].member && after.last && after.last.closed && !after.last.location.href, 'Printables: a buyer outside the club cannot open a club sheet (storage refuses the link)', `${signs.length} link asked for, refused; tab closed ${after.last && after.last.closed}`);
   await go(9201); await p.tap('#fpPages'); await sleep(500);

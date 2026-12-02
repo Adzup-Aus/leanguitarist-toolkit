@@ -75,8 +75,9 @@ function fpLessonHtml(l){
   const a=fpAction(l,fpEnv()), canSheet=fpCanPrint(l);
   const pages=l.printable_path&&!(a&&a.kind==="print");
   if(!a&&!l.printable_path) return "";
+  const showGo=a&&!(a.kind==="print"&&!canSheet); /* a sheet the player cannot open gets the club note, not a button */
   return '<div class="card fp-box">'+
-    (a?'<button class="btn fp-go" id="fpGo" type="button" onclick="fpPractise('+Number(l.id)+')">Practise this</button><small class="fp-what">'+esc(a.label)+'</small>':"")+
+    (showGo?'<button class="btn fp-go" id="fpGo" type="button" onclick="fpPractise('+Number(l.id)+')">Practise this</button><small class="fp-what">'+esc(a.label)+'</small>':"")+
     (pages?(canSheet?'<button class="btn ghost fp-pages" id="fpPages" type="button" onclick="fpOpenSheet('+Number(l.id)+')">Book pages ('+esc(String(l.book_pages||""))+')</button>'
       :'<p class="fp-note">The book pages for this lesson open in the Lean Guitarist Club.</p>'):"")+
     (a&&a.kind==="print"&&!canSheet?'<p class="fp-note">The practice sheet opens in the Lean Guitarist Club.</p>':"")+
