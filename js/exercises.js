@@ -102,7 +102,11 @@ const LGExercises=(()=>{
       /* refused by the database (not a member any more): show the account's own state again */
       if(uid()!==u) return false; /* a reply for a player who has since signed out changes nothing here */
       if(String((e&&e.code)||"")==="42501"){ delete rows[k]; keep(); lastLoad=0; load(true); return false; }
-      if(!missingTable(e)){ err("exercises: save tick",e); failNote(true); }
+      if(!missingTable(e)){
+        /* no connection is not a fault: the note says so and the save goes when back online */
+        if(!/Failed to fetch|NetworkError|Load failed/i.test(String((e&&e.message)||e))) err("exercises: save tick",e);
+        failNote(true);
+      }
       return false;
     }
   }
