@@ -177,7 +177,7 @@
     const frets=opts.frets, binHz=opts.binHz;
     const RING=opts.ring!=null?opts.ring:8, NEWNOTE=opts.newNote!=null?opts.newNote:9, THUD=opts.thud!=null?opts.thud:200;
     const strings=[]; frets.forEach((f,s)=>{ if(f!=null) strings.push({s,midi:OPEN_MIDI[s]+f}); });
-    const hist=[]; let next=0, pending=null, done=false, faint=[], started=false;
+    const hist=[]; let next=0, pending=null, done=false, faint=[], started=false, lastT=0, lastOn=0;
     const results={};
     function peakAt(spec,f,cents){
       const lo=Math.max(1,Math.floor(f*Math.pow(2,-cents/1200)/binHz)), hi=Math.min(spec.length-1,Math.ceil(f*Math.pow(2,cents/1200)/binHz));
@@ -247,6 +247,14 @@
     function feed(f){
       const out=[];
       if(done) return out;
+      lastT=f.t; if(f.onset) lastOn=f.t;
+      if(started && !pending && !f.onset){
+        /* a quiet thud and then 1.5 s with no pick: the thud was this string, muted */
+        const th=faint.length?faint[faint.length-1]:null;
+        if(th!=null && f.t-th>1.5){ faint=[]; const st=strings[next]; results[st.s]={result:"muted"}; out.push({type:"string",string:st.s,result:"muted",detail:{thud:true}}); next++; if(next>=strings.length){ done=true; out.push({type:"done",results}); return out; } }
+        /* 6 s with nothing picked: the strings left were not heard, and the check ends */
+        else if(f.t-lastOn>6){ for(let j=next;j<strings.length;j++){ results[strings[j].s]={result:"skipped"}; out.push({type:"string",string:strings[j].s,result:"skipped"}); } next=strings.length; done=true; out.push({type:"done",results}); return out; }
+      }
       if(f.onset){
         /* a weaker onset soon after a pick is part of it */
         if(pending && f.t-pending.t0<0.3 && (f.flux||0)<=pending.flux){ /* keep */ }

@@ -143,24 +143,26 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) se
    strum on each time it hears the player strum, showing the misses before it on the way;
    it makes no sound itself, so it never hears itself. Stops on Play, Step, another pattern,
    leaving the tab or the app. */
-let svFollow=null, svFollowBusy=false;
+let svFollow=null, svFollowBusy=false, svFollowGen=0;
 async function svFollowToggle(idx){
   if(svFollow||svFollowBusy){ svFollowStop(); return; }
+  const my=++svFollowGen;
   if(typeof LGMic==="undefined"||typeof LGHear==="undefined") return;
   seqStop(); svStepCancel(); ensureAudio();
   svFollowBusy=true; let ok=false;
   try{ ok=await LGMic.ask({title:"Let the picture follow your strum",text:"It listens for your strums and moves the strum picture on each time, so you don't need to tap Step."}); }finally{ svFollowBusy=false; }
+  if(my!==svFollowGen) return;
   if(!ok){ if(typeof toast==="function") toast("Follow needs the microphone. Tap Step instead"); return; }
   const view=svPanel(idx); if(!view) return;
   svFollowBusy=true;
   try{ const lis=await LGHear.listen(f=>{ if(f.onset) svFollowStrum(idx); },{onEnd:()=>{ svFollow=null; svFollowButtons(); }});
     svFollowBusy=false;
-    if(!document.getElementById("t-strum").classList.contains("active")||svViewIdx!==idx){ lis.stop(); return; }
+    if(my!==svFollowGen||document.hidden||!document.getElementById("t-strum").classList.contains("active")||svViewIdx!==idx){ lis.stop(); return; }
     svFollow={idx,lis}; }
   catch(e){ svFollowBusy=false; if(window.LGOps&&LGOps.logError) try{LGOps.logError("strum follow",e)}catch(_){} if(typeof toast==="function") toast("The microphone didn't start"); }
   svFollowButtons();
 }
-function svFollowStop(){ if(svFollow){ try{ svFollow.lis.stop(); }catch(_){} svFollow=null; } svFollowButtons(); }
+function svFollowStop(){ svFollowGen++; svFollowBusy=false; if(svFollow){ try{ svFollow.lis.stop(); }catch(_){} svFollow=null; } svFollowButtons(); }
 function svFollowButtons(){ document.querySelectorAll(".sv-follow").forEach(b=>{ const on=!!svFollow; b.classList.toggle("on",on); b.setAttribute("aria-pressed",String(on)); b.textContent=on?"Following: stop":"Follow my strum"; }); }
 function svFollowStrum(idx){
   if(!svView||svViewIdx!==idx) return;

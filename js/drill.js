@@ -226,7 +226,8 @@ async function drListen(){
   dr.ctr=LGHear.changeCounter({templates:shapes.map(s=>LGHear.template(s.frets))});
   dr.heard=-1; dr.lastHeard=0; dr.lvl=-90;
   try{
-    dr.lis=await LGHear.listen(drFrame,{onEnd:()=>{ dr.lis=null; if(dr.phase==="listen"||dr.phase==="run"||dr.phase==="countin") drCancel(); }});
+    dr.lis=await LGHear.listen(drFrame,{onEnd:()=>{ dr.lis=null;
+      if(dr.phase==="listen"||dr.phase==="run"||dr.phase==="countin"){ drCancel(); if(dr.fromRoutine && drInRoutine() && typeof rtShow==="function") rtShow(); } }});
     return true;
   }catch(e){ dr.lis=null; if(window.LGOps&&LGOps.logError) try{LGOps.logError("drill: microphone",e)}catch(_){} return false; }
 }
@@ -247,7 +248,8 @@ function drFrame(f){
   if(dr.ctr.lastClear===f.t) dr.lastHeard=Date.now();
   /* the minute starts on a strum heard after Start (not a chord still ringing from before),
      once the app knows which chord it is */
-  if(dr.phase==="listen" && dr.ctr.current>=0 && dr.lastStrum!=null && dr.lastStrum>=dr.listenT && f.t-dr.lastStrum<=0.8){ drGo(); dr.heard=dr.ctr.current; }
+  if(dr.phase==="listen" && dr.ctr.current>=0 && dr.lastStrum!=null && dr.lastStrum>=dr.listenT
+     && dr.ctr.lastClear>=dr.lastStrum+0.12 && dr.ctr.lastClear-dr.lastStrum<=0.8 && f.t===dr.ctr.lastClear){ drGo(); dr.heard=dr.ctr.current; }
   if(dr.phase==="run" && Date.now()<dr.endAt){
     const n=dr.ctr.count;
     const k=Math.max(0,Math.min(DR_MAX_CHANGES,n-(dr.base||0)));
@@ -288,7 +290,7 @@ function drCancel(quiet){
 function drFinish(){
   if(dr.phase!=="run") return;
   drCover(); drClearTimers();
-  if(dr.byEar && dr.ctr) dr.count=Math.max(0,Math.min(DR_MAX_CHANGES,dr.ctr.count-(dr.base||0)));
+  /* by ear: dr.count is the count at the end of the minute (changes heard after it are not added) */
   drStopListening();
   const n=dr.count, before=drScores(), verdict=drVerdict(before,dr.pair,n), prevBest=drBest(before,dr.pair);
   dr.phase="done";
