@@ -319,6 +319,7 @@ const LGLessons=(()=>{
       (canPlay(l)?'<div class="fl-meter" id="flMeter"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
       (typeof fpLessonHtml==="function"?fpLessonHtml(l):"")+ /* FP: Practise this and the printables */
       (signedIn()&&l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
+      (typeof asLessonExtras==="function"?asLessonExtras(l):"")+
       (nextL?'<button class="btn fl-nextbtn" type="button" onclick="flOpen('+Number(nextL.id)+')">Next lesson: '+esc(String(nextL.title))+'</button>':"");
     if(canPlay(l)){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
   }

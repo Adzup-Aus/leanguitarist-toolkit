@@ -1,0 +1,41 @@
+/* F12: hearing chords (the drill counting by ear, the chord check) and hands-free practice.
+   Uses the colours in css/app.css. */
+
+/* the drill: how to count, and the listening display */
+.f12-mode{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:2px 0 8px}
+.f12-mode small{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.8;margin-left:2px}
+.f12-ear{border:1px solid var(--line);border-radius:14px;background:var(--soft);padding:12px;display:grid;gap:8px}
+.f12-chords{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.f12-ch{display:grid;place-items:center;height:64px;border-radius:12px;border:2px solid var(--line);background:#fff;font-family:var(--serif);font-size:32px;color:var(--muted);transition:background .12s,color .12s,border-color .12s}
+.f12-ch.on{background:var(--red);border-color:var(--red);color:#fff}
+.f12-meter{height:6px;border-radius:3px;background:#ece7e1;overflow:hidden}
+.f12-meter i{display:block;height:100%;width:0;background:var(--green);transition:width .08s linear}
+.f12-hint{margin:0;font-size:13px;line-height:1.45;color:#33302c;text-align:center;min-height:2.9em}
+.f12-count{text-align:center;font-size:13px;color:var(--muted)}
+.f12-count b{display:block;font-family:var(--serif);font-weight:400;font-size:40px;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* the chord check */
+.cc-head{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;margin:10px 0}
+.cc-rows{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.cc-row{display:grid;grid-template-columns:52px 1fr auto;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:13px}
+.cc-s{font-weight:700}
+.cc-n small{color:var(--muted);font-size:11px}
+.cc-st{font-size:12px;font-weight:700;color:var(--muted);text-align:right}
+.cc-row.off{opacity:.55;background:var(--soft)}
+.cc-row.next{border-color:var(--blue);box-shadow:0 0 0 2px rgba(0,60,152,.15)}
+.cc-row.next .cc-st{color:var(--blue)}
+.cc-row.rings{border-color:#bfe2c2;background:#effaf0}
+.cc-row.rings .cc-st{color:var(--green)}
+.cc-row.muted,.cc-row.wrong{border-color:#f6cfcf;background:#fdeeee}
+.cc-row.muted .cc-st,.cc-row.wrong .cc-st{color:var(--red)}
+.cc-row.skipped .cc-st{color:#8a6d00}
+.cc-card .f6-big small{font-size:22px;color:var(--muted)}
+.cc-tips{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5;color:#33302c}
+.cc-tips li{margin-bottom:4px}
+.cc-more{border:1px solid var(--line);border-radius:999px;background:#fff;padding:6px 10px;font:inherit;font-size:13px;color:var(--ink)}
+@media (max-width:360px){ .cc-head{grid-template-columns:1fr} }
+
+/* hands-free: "Stops by itself after" (metronome, strum, play-along) */
+.hf-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px;font-size:12.5px;color:var(--muted)}
+.hf-row span{margin-right:2px}
+.sv-follow.on{background:var(--blue);color:#fff;border-color:var(--blue)}

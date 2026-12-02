@@ -14,8 +14,72 @@ const songKey=s=>s.title+"|"+s.artist+"|"+s.genre;
 function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),1400);}
 
 /* ============ AUDIO ============ */
+/* The iPhone silent switch. iOS Safari treats Web Audio as "ambient" sound by default,
+   so with the ringer switch on silent every strum, click and note plays nothing.
+   - iOS 16.4 and later: navigator.audioSession.type = "playback" makes the app's sound
+     count as media playback, which plays with the switch on silent (as music and video do).
+     While the tuner's microphone is open the type is "play-and-record" (what iOS picks
+     for a recording page anyway), then back to "playback".
+   - Older iPhones and iPads have no audioSession: a silent looping <audio> started inside
+     the same tap moves the page's sound to media playback. It is paused when the app is
+     left and started again by the next sound.
+   Android and desktop Chrome have neither and are not touched. Desktop Safari has
+   audioSession and gets "playback" too, which only names the kind of sound (a Mac has no
+   silent switch). */
+const LGSound=(function(){
+  const as=navigator.audioSession;
+  const ua=navigator.userAgent||"";
+  const isIOS=/iP(hone|ad|od)/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  let recording=false, el=null;
+  function setType(t){ try{ if(as&&as.type!==t) as.type=t; }catch(e){} }
+  function silentWav(){
+    /* One second of silence: 8 kHz, 8-bit, mono (8-bit silence is the value 128). */
+    const n=8000, b=new Uint8Array(44+n), v=new DataView(b.buffer);
+    const str=(o,s)=>{ for(let i=0;i<s.length;i++) b[o+i]=s.charCodeAt(i); };
+    str(0,"RIFF"); v.setUint32(4,36+n,true); str(8,"WAVE"); str(12,"fmt ");
+    v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,8000,true); v.setUint32(28,8000,true); v.setUint16(32,1,true); v.setUint16(34,8,true);
+    str(36,"data"); v.setUint32(40,n,true); b.fill(128,44);
+    let s=""; for(let i=0;i<b.length;i++) s+=String.fromCharCode(b[i]);
+    return "data:audio/wav;base64,"+btoa(s);
+  }
+  function unlock(){
+    if(as){ setType(recording?"play-and-record":"playback"); return; }
+    if(!isIOS||document.hidden) return;
+    try{
+      if(!el){
+        el=document.createElement("audio");
+        el.setAttribute("playsinline",""); el.setAttribute("webkit-playsinline",""); el.setAttribute("x-webkit-airplay","deny");
+        el.disableRemotePlayback=true; el.loop=true; el.preload="auto"; el.src=silentWav();
+        el.setAttribute("aria-hidden","true");
+        el.style.cssText="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none";   /* off screen, not display:none, which some iOS versions won't play */
+        (document.body||document.documentElement).appendChild(el);   /* some iOS versions only play an element in the page */
+      }
+      if(el.paused){ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }
+    }catch(e){}
+  }
+  setType("playback");   /* no gesture needed; plays nothing by itself */
+  /* Paused while the app is hidden; started again when it is shown, so a running metronome or
+     play-along keeps its sound without a new tap (a refused play() waits for the next tap). */
+  let wasOn=false;
+  document.addEventListener("visibilitychange",()=>{
+    if(!el) return;
+    try{
+      if(document.hidden){ wasOn=!el.paused; el.pause(); }
+      else if(wasOn){ const p=el.play(); if(p&&p.catch) p.catch(()=>{}); }
+    }catch(e){}
+  });
+  return {
+    unlock,
+    /* mic.js calls this as the microphone opens and closes. */
+    recording(on){ recording=!!on; setType(recording?"play-and-record":"playback"); },
+    type:()=>as?as.type:(el&&!el.paused?"silent-audio":"none")
+  };
+})();
+
 let ctx, master, noiseBuf;
 function ensureAudio(){
+  LGSound.unlock();
   if(ctx) { if(ctx.state==="suspended") ctx.resume(); return; }
   const AC=window.AudioContext||window.webkitAudioContext;
   ctx=new AC();
@@ -96,6 +160,7 @@ const TABS=[
  {id:"tools",label:"Tools",nav:4,icon:`<path d="M22.7 19 13.6 9.9a6.3 6.3 0 0 0-1.5-6.7A6.5 6.5 0 0 0 5 1.8l4.3 4.3-3 3L1.8 4.9a6.4 6.4 0 0 0 1.4 7.2 6.3 6.3 0 0 0 6.7 1.5l9.1 9.1a1 1 0 0 0 1.4 0l2.3-2.3a1 1 0 0 0 0-1.4z"/>`},
  {id:"routine",label:"10-minute routine",parent:"tools",desc:"Today's routine from the 21-day plan, step by step",icon:`<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 11h-5v-2h3V6h2z"/>`},
  {id:"drill",label:"Chord drill",parent:"tools",desc:"One minute, two chords: count your changes",icon:`<path d="M7 7h10l-3-3 1.4-1.4L21 8l-5.6 5.4L14 12l3-3H7zm10 10H7l3 3-1.4 1.4L3 16l5.6-5.4L10 12l-3 3h10z"/>`},
+ {id:"check",label:"Chord check",parent:"tools",desc:"Pick each string: find a muted one",icon:`<path d="M5 3h2v18H5zm4 0h2v18H9zm4 0h2v18h-2zm4 0h2v9h-2zm1.6 12.6L21 18l-4 4-2.4-2.4 1.4-1.4 1 1 2.6-2.6z"/>`},
  {id:"chords",label:"Chords",parent:"tools",desc:"Your four chords: shapes and sound",icon:`<path d="M6 3v13.5a3 3 0 1 0 2 2.8V8h9V5H8V3z"/>`},
  {id:"songs",label:"Songs",nav:3,icon:`<path d="M4 6h13v2H4zm0 5h13v2H4zm0 5h9v2H4zM19 5v8.2a2.6 2.6 0 1 0 1.6 2.4V5z"/>`},
  {id:"songbook",label:"Songbook",parent:"tools",desc:"Whole songs with chords, transpose and scroll",icon:`<path d="M4 4h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-1.5H4zM20 4h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-1.5h7z"/>`},

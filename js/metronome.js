@@ -67,6 +67,7 @@
       <div class="f5-row"><button class="btn f5-play" id="mPlay" aria-label="Play">${PLAY_SVG}<span>Play</span></button>
         <button class="btn blue f5-tap" id="mTap">Tap tempo</button></div>
       <div class="f5-tapnote" id="mTapNote">Tap the blue button 4 times on the beat to set the speed.</div>
+      ${typeof LGHands!=="undefined"?LGHands.row("mStopAfter"):""}
       <div class="f5-label">Beats in a bar</div>
       <div class="chips f5-chips" id="mBar"></div>
       <label class="f5-toggle"><input type="checkbox" id="mAccent" aria-label="Louder first beat" ${st.accent ? "checked" : ""}> Louder first beat</label>
@@ -148,11 +149,12 @@
     seqStop();   // stop any strum pattern playing elsewhere
     if (sv) sv.start();   // picture first: the clock books the first steps as it starts
     getClock().start(); started = Date.now();
+    if (typeof LGHands !== "undefined") LGHands.arm("metronome", stop, "The metronome stopped");   // F12: no tap needed to stop
     $("mPlay").innerHTML = STOP_SVG + "<span>Stop</span>"; $("mPlay").setAttribute("aria-label", "Stop"); $("mPlay").classList.add("playing");
   }
   function stop(){
     if (clock) { if (clock.running && started && typeof plAdd === "function") { const secs = (Date.now() - started) / 1000; if (secs >= 1) plAdd("metronome", secs); } clock.stop(); }
-    started = 0; if (sv) sv.stop();
+    started = 0; if (sv) sv.stop(); if (typeof LGHands !== "undefined") LGHands.disarm("metronome");
     if (built) { $("mPlay").innerHTML = PLAY_SVG + "<span>Play</span>"; $("mPlay").setAttribute("aria-label", "Play"); $("mPlay").classList.remove("playing");
       document.querySelectorAll("#mBeats i").forEach(el => el.classList.remove("on", "first")); }
   }

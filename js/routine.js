@@ -139,6 +139,8 @@ function rtStart(){
       plan:{pair:P.pair, song:P.song&&typeof songKey==="function"?songKey(P.song):null, strum:P.pat?P.pat.id:null}};
   rtSave(); if(typeof notePractised==="function") notePractised();
   ensureAudio(); rtLoop(); rtShow();
+  /* F12: the routine's tools listen (tuner, drill), so ask once now, in the Start tap */
+  if(typeof LGMic!=="undefined" && LGMic.state()==="ask") LGMic.ask({title:"Let the routine hear you play",text:"The tuner hears each string and the drill counts your chord changes by ear, so you never have to put the guitar down to tap."}).then(()=>rtAuto());
 }
 function rtPause(){ rtClaim(); if(!rtRunning()) return; rtSettle(); rt.stepAt=null; rtSave(); rtStopStrum(); rtRender(); rtHomeRefresh(); }
 function rtResume(){ rtClaim(); if(!rtActive()||rtRunning()) return; rt.stepAt=Date.now(); rt.hb=Date.now(); rtSave(); ensureAudio(); rtLoop(); rtRender(); rtHomeRefresh(); }
@@ -195,10 +197,42 @@ function rtLoop(){
       rtRender(); rtHomeRefresh(); return;
     }
     if(s.left!==shown){ shown=s.left; const c=document.getElementById("rtClock"); if(c) c.textContent=rtFmt(s.left); rtHomeTick(s); }
+    rtAuto(s);
     if(Date.now()-(rt.hb||0)>5000){ rt.hb=Date.now(); rtSave(); } /* the page is alive: see the start-up check below */
   },250);
 }
 function rtFmt(s){ return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
+
+/* F12, hands-free: each step starts its own tool, so no tap is needed with the guitar in
+   hand (docs/001-app-next-version-prd.md, "The hands-free rule"). Only while this tab owns
+   the run, the page is in view and the player is on the routine's screen (a tool the
+   player opened elsewhere is left alone). Each tool starts once per visit to a step.
+     Tune up:        the tuner opens (when the microphone is on) and closes when the step ends.
+     Chord changes:  after 1 minute of slow changes, 4 count-in clicks start the 1-minute
+                     drill, counted by ear (when the microphone is on); its result goes back
+                     to the routine by itself.
+     Strum:          the pattern starts with the click, and stops when the step ends.
+     The song:       play-along opens on the day's song and starts after its count-in. */
+const RT_DRILL_AFTER=60;
+function rtTabOn(id){ const s=document.getElementById("t-"+id); return !!(s&&s.classList.contains("active")); }
+function rtAuto(s){
+  if(!rt||!rtRunning()||!rtOwner()||document.hidden) return;
+  s=s||rtState(rt,Date.now()); const i=s.step;
+  if(rt.autoStep!==i){
+    if(rt.autoStep===0 && rt.autoDid && rt.autoDid.tuner && typeof LGTuner!=="undefined" && typeof closeTuner==="function") try{ closeTuner(); }catch(_){}
+    rt.autoStep=i; rt.autoDid={}; rtSave();
+  }
+  const did=rt.autoDid||(rt.autoDid={}), micOn=typeof LGMic!=="undefined"&&LGMic.state()==="ready", here=rtTabOn("routine");
+  if(i===0 && !did.tuner && here && micOn && typeof openTuner==="function"){ did.tuner=1; rtSave(); openTuner(); }
+  if(i===1 && !did.drill && here && micOn && typeof drillOpen==="function" && typeof dr!=="undefined" && dr.ear
+     && RT_STEPS[1].secs-s.left>=RT_DRILL_AFTER && s.left>=DR_SECONDS+8){
+    did.drill=1; rtSave(); const P=rtRunPlan(); drillOpen(P.pair,true); drStart({countIn:true,auto:true});
+  }
+  if(i===2 && !did.strum && here){ did.strum=1; rtSave(); if(!(rtStrumClock&&rtStrumClock.running)) rtToggleStrum(); }
+  if(i===3 && !did.song && here && typeof openPlayAlong==="function"){
+    const P=rtRunPlan(); if(P.song&&typeof songKey==="function"){ did.song=1; rtSave(); openPlayAlong(encodeURIComponent(songKey(P.song))); if(typeof paPlay==="function") setTimeout(()=>{ if(pa&&pa.open&&!pa.playing) paPlay(); },400); }
+  }
+}
 
 /* Strum step: the day's pattern on the day's first chord, on F5's clock, with a click. */
 function rtToggleStrum(){
@@ -219,14 +253,14 @@ function rtStopStrum(){ if(rtStrumClock){ try{ rtStrumClock.stop(); }catch(_){} 
 function rtShow(){ switchTab("routine"); rtRender(); }
 function rtStepBody(i,P){
   const pairTxt=typeof drPairName==="function"?drPairName(P.pair):P.pair, [a,b]=P.pair.split("-");
-  if(i===0) return `<p>Tune every string before you play. In-tune strings make your chords sound right from the first strum.</p>
+  if(i===0) return `<p>Tune every string before you play. In-tune strings make your chords sound right from the first strum. ${typeof LGMic!=="undefined"&&LGMic.state()==="ready"?"The tuner opens by itself and hears each string.":""}</p>
     ${typeof openTuner==="function"?`<button class="btn ghost" id="rtTuner" onclick="openTuner()">Open the tuner</button>`:""}`;
-  if(i===1) return `<p>Change slowly between <b>${a}</b> and <b>${b}</b> for a while: lift all fingers together and land them together. Then do the 1-minute drill and count your changes.</p>
+  if(i===1) return `<p>Change slowly between <b>${a}</b> and <b>${b}</b> for a while: lift all fingers together and land them together. ${typeof LGMic!=="undefined"&&LGMic.state()==="ready"&&typeof dr!=="undefined"&&dr.ear?"After a minute, 4 clicks count you in and the 1-minute drill starts by itself: the app counts your changes by ear.":"Keep changing slowly for the whole step; it moves on by itself. To count your changes without putting the guitar down, turn on the microphone and choose Count by ear in the drill, and the routine will run the drill for you."}</p>
     <button class="btn blue" id="rtDrill" onclick="drillOpen('${P.pair}',true)">Start the 1-minute drill: ${pairTxt}</button>`;
-  if(i===2) return `<p>${P.pat?`<b>${esc(P.pat.name)}</b>, ${esc(P.pat.sub.toLowerCase())}: `:""}strum it on ${P.chord} with the click at ${P.bpm} beats a minute. Keep your wrist loose and your arm swinging, even on the missed strums.</p>
+  if(i===2) return `<p>${P.pat?`<b>${esc(P.pat.name)}</b>, ${esc(P.pat.sub.toLowerCase())}: `:""}strum it on ${P.chord} with the click at ${P.bpm} beats a minute. It starts by itself and stops when the step ends. Keep your wrist loose and your arm swinging, even on the missed strums.</p>
     ${P.pat?`<div class="f6-steps8">${P.pat.steps.map(s=>`<span class="${s==="D"?"d":s==="U"?"u":s==="x"?"x":"r"}">${s==="-"?"&middot;":s}</span>`).join("")}</div>`:""}
     <button class="btn ghost" id="rtStrum" onclick="rtToggleStrum()">${rtStrumClock&&rtStrumClock.running?"Stop the strum":"Hear it with the click"}</button>`;
-  return `<p><b>${esc(P.task[0])}.</b> ${esc(P.task[1])}</p>
+  return `<p><b>${esc(P.task[0])}.</b> ${esc(P.task[1])} Play-along opens on the song by itself and starts after its count-in.</p>
     ${P.song?`<div class="f6-song"><b>${esc(P.song.title)}</b><span>${esc(P.song.artist)} &middot; ${esc(P.song.progression)} &middot; ${esc(P.song.strum)} strum</span></div>
     <div class="f6-row">${typeof openPlayAlong==="function"?`<button class="btn" id="rtPlay" data-k="${encodeURIComponent(songKey(P.song))}" onclick="openPlayAlong(this.dataset.k)">Play along</button>`:""}<button class="btn ghost" id="rtSongs" onclick="switchTab('songs')">Pick another song</button></div>`:""}`;
 }
