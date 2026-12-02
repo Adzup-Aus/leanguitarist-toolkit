@@ -1454,23 +1454,34 @@ try {
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return J(r, 200, member ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
-  await p.route(/\/rest\/v1\/exercise_progress/, r => {
+  let holdPatch = null;   // a promise that holds the next best-tempo update (two devices saving at once)
+  await p.route(/\/rest\/v1\/exercise_progress/, async r => {
     const req = r.request(), m = req.method(), u = new URL(req.url());
+    const lf = u.searchParams.get('lesson_id'), xf = u.searchParams.get('exercise'), orf = u.searchParams.get('or');
+    const match = x => (!lf || 'eq.' + x.lesson_id === lf) && (!xf || 'eq.' + x.exercise === xf);
     if (m === 'GET') {
       const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
-      let list = ex;
-      const lf = u.searchParams.get('lesson_id'), xf = u.searchParams.get('exercise');
-      if (lf) list = list.filter(x => 'eq.' + x.lesson_id === lf);
-      if (xf) list = list.filter(x => 'eq.' + x.exercise === xf);
-      list = list.map(x => ({ ...x }));
+      const list = ex.filter(match).map(x => ({ ...x }));
       return J(r, 200, one ? (list[0] || null) : list);
     }
     held++; let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {}
+    if (!member) return J(r, 403, { code: '42501', message: 'new row violates row-level security policy for table "exercise_progress"' });
+    if (m === 'PATCH') {   // an update: only the rows the filters match, and the "or" condition checked when the row is updated
+      if (b.best_bpm != null && holdPatch) { const g = holdPatch; holdPatch = null; await g; }
+      for (const x of ex.filter(match)) {
+        if (orf) { const lt = Number((orf.match(/best_bpm\.lt\.(\d+)/) || [])[1]); if (!(x.best_bpm == null || x.best_bpm < lt)) continue; }
+        writes.push({ lesson_id: x.lesson_id, exercise: x.exercise, ...b });
+        for (const c of ['done_at', 'best_bpm']) if (c in b) x[c] = b[c];
+      }
+      return J(r, 204, null);
+    }
+    const ignore = /ignore-duplicates/.test(req.headers()['prefer'] || '');
     for (const rec of [].concat(b)) {
       const l = L.find(x => x.id === rec.lesson_id);
-      if (!l || !member) return J(r, 403, { code: '42501', message: 'new row violates row-level security policy for table "exercise_progress"' });
-      writes.push(rec);
+      if (!l) return J(r, 403, { code: '42501', message: 'new row violates row-level security policy for table "exercise_progress"' });
       let cur = ex.find(x => x.lesson_id === rec.lesson_id && x.exercise === rec.exercise);
+      if (cur && ignore) continue;
+      writes.push(rec);
       if (!cur) { cur = { lesson_id: rec.lesson_id, exercise: rec.exercise, done_at: null, best_bpm: null }; ex.push(cur); }
       for (const c of ['done_at', 'best_bpm']) if (c in rec) cur[c] = rec[c];   // an upsert sets only the columns it sends
     }
@@ -1485,33 +1496,37 @@ try {
   let card = await txt('#fmBox');
   row(/Tempo ladder/.test(card) && /Target 60/.test(card) && (await p.$$('#fmBox .fm-go')).length === 2, 'Tempo ladder: a lesson with a target tempo shows the ladder card, one row per exercise', card.slice(0, 120));
   await p.tap('#fmBox .fm-go[data-x="11"]'); await sleep(400);
-  let s = await now();
-  row(s.shown && s.strip && s.bpm === 40, 'Tempo ladder: "Tempo ladder" opens the metronome at the target minus 20 (40)', `metronome ${s.shown ? 'open' : 'closed'}, strip ${s.strip}, ${s.bpm} bpm`);
+  let s0 = await now();
+  row(s0.shown && s0.strip && s0.bpm === 40, 'Tempo ladder: "Tempo ladder" opens the metronome at the target minus 20 (40)', `metronome ${s0.shown ? 'open' : 'closed'}, strip ${s0.strip}, ${s0.bpm} bpm`);
   // play, and record every click the metronome books
   await p.evaluate(() => { window.__fmClicks = []; const c = LGClock.click; LGClock.click = function (t, k, d) { window.__fmClicks.push([t, k]); return c.apply(this, arguments); }; window.__fmClickOrig = c; });
   await p.evaluate(() => { const b = document.querySelector('#mStrum button[data-p=""]'); if (b) b.click(); });
   await p.tap('#mPlay'); await sleep(3200);
-  const steps = [];
-  await p.tap('#fmClean'); await sleep(2600); s = await now(); steps.push(['Clean', s.bpm]);
-  await p.tap('#fmNot'); await sleep(2400); s = await now(); steps.push(['Not yet', s.bpm]);
-  await p.tap('#fmClean'); await sleep(2400); s = await now(); steps.push(['Clean', s.bpm]);
+  const steps = [], marks = [];   // marks: [audio time of the tap, tempo the ladder then asks for]
+  const tapMark = async sel => { await p.tap(sel); const m = await p.evaluate(() => [LGClock.now(), LGMetronome.state.bpm]); marks.push(m); return m[1]; };
+  steps.push(['Clean', await tapMark('#fmClean')]); await sleep(2600);
+  steps.push(['Not yet', await tapMark('#fmNot')]); await sleep(2400);
+  steps.push(['Clean', await tapMark('#fmClean')]); await sleep(2400);
   row(steps.map(x => x[1]).join(',') === '45,45,50', 'Tempo ladder: Clean goes up 5, Not yet stays (40, Clean 45, Not yet 45, Clean 50)', steps.map(x => x.join(' ')).join(', '));
-  await p.tap('#fmClean'); await sleep(2300); await p.tap('#fmClean'); await sleep(2200);
-  s = await now();
+  await tapMark('#fmClean'); await sleep(2300); await tapMark('#fmClean'); await sleep(2200);
+  let s = await now();
   row(s.bpm === 60, 'Tempo ladder: the climb reaches the target, 60', `${s.bpm} bpm`);
-  await p.tap('#fmClean'); await sleep(1800); s = await now();
+  await tapMark('#fmClean'); await sleep(1800); s = await now();
   const msg = await txt('#fmMsg');
   row(s.bpm === 60 && /teacher's tempo/.test(msg), 'Tempo ladder: Clean at the target stays at 60 (never past it unless chosen)', `${s.bpm} bpm, "${msg}"`);
   await p.tap('#mPlay'); await sleep(200);
-  // the click stays on time: every gap between booked clicks is one beat at one of the ladder's tempos, within 2 ms
+  // the click stays on time at every step: each gap is one beat at the tempo of the step it falls in. A tap's new
+  // tempo starts with the first click booked after it (the clock books 0.25 s ahead), so a gap ending within
+  // 0.26 s of a tap belongs to the step before; every other gap must be that step's beat, within 2 ms.
   const clicks = await p.evaluate(() => { LGClock.click = window.__fmClickOrig; return window.__fmClicks; });
-  const beats = [40, 45, 50, 55, 60].map(b => 60 / b);
-  const gaps = []; for (let i = 1; i < clicks.length; i++) gaps.push(clicks[i][0] - clicks[i - 1][0]);
-  const off = gaps.map(g => Math.min(...beats.map(b => Math.abs(g - b))));
-  const worst = off.length ? Math.max(...off) * 1000 : 99;
-  const shrinking = gaps.every((g, i) => i === 0 || g <= gaps[i - 1] + 0.002);
-  const heard = [40, 45, 50, 55, 60].filter((b, i) => gaps.some(g => Math.abs(g - beats[i]) < 0.002));
-  row(heard.length === 5 && worst < 2 && shrinking, 'Tempo ladder: the click stays on time at every step (each gap is one beat at a ladder tempo, no jump at a change)', `${clicks.length} clicks, tempos heard ${heard.join(', ')}, worst ${worst.toFixed(2)} ms off a beat, gaps ${shrinking ? 'only ever shorten' : 'went back up'}`);
+  let worst = 0, bad = 0, n = 0; const perStep = {};
+  for (let i = 1; i < clicks.length; i++) {
+    const end = clicks[i][0], gap = end - clicks[i - 1][0];
+    let bpm = 40; for (const [t, b] of marks) if (end > t + 0.26) bpm = b;
+    const offMs = Math.abs(gap - 60 / bpm) * 1000; worst = Math.max(worst, offMs); n++; if (offMs >= 2) bad++;
+    perStep[bpm] = (perStep[bpm] || 0) + 1;
+  }
+  row(n >= 10 && bad === 0 && [40, 45, 50, 55, 60].every(b => perStep[b]), 'Tempo ladder: the click stays on time at every step (each gap is one beat at that step\'s tempo, checked across every change)', `${clicks.length} clicks, gaps per tempo ${JSON.stringify(perStep)}, worst ${worst.toFixed(2)} ms off`);
   const saved = ex.find(x => x.lesson_id === 9301 && x.exercise === '11');
   row(saved && saved.best_bpm === 60 && saved.done_at === null, 'Tempo ladder: the best clean tempo is saved to the account (60), and the tick is left alone', JSON.stringify(saved));
   const tickBtn = await p.$('#fmTick');
@@ -1553,6 +1568,46 @@ try {
   if (rs) { await p.tap('#fmReset'); await sleep(700); }
   row(!!rs && /Tap again/.test(armed) && r12.best_bpm === null && (await now()).bpm === 40, 'Tempo ladder: Reset best asks for a second tap, then clears the best and starts again at 40', `"${armed}", account best ${r12.best_bpm}`);
   await p.evaluate(() => closeMetronome()); await sleep(200);
+  // the metronome's own +, - and slider during a ladder: the ladder follows the live tempo and Clean credits it
+  ex = ex.filter(x => x.exercise !== '12');
+  await p.evaluate(async () => { localStorage.removeItem('lg_ladder:click-test-fm-user'); await LGLadder.load(true); flOpen(9301); }); await sleep(600);
+  await p.tap('#fmBox .fm-go[data-x="12"]'); await sleep(300);
+  await p.tap('#mPlus'); await sleep(150); await p.tap('#mPlus'); await sleep(300);
+  const shown = await txt('#fmBpm');
+  await p.tap('#fmClean'); await sleep(900);
+  const after = await now(); const r12m = ex.find(x => x.exercise === '12');
+  row(shown === '42' && r12m && r12m.best_bpm === 42 && after.bpm === 47, 'Tempo ladder: + on the metronome during a ladder moves the ladder too; Clean then credits 42 and steps to 47', `strip "Now at ${shown}", account best ${r12m && r12m.best_bpm}, now ${after.bpm}`);
+  await p.evaluate(() => { const e = document.getElementById('mSlider'); e.value = 58; e.dispatchEvent(new Event('input')); }); await sleep(300);
+  await p.tap('#fmNot'); await sleep(200);
+  const nm = await txt('#fmMsg');
+  row(/Stay at 58/.test(nm) && (await txt('#fmBpm')) === '58', 'Tempo ladder: the slider during a ladder moves the ladder too; Not yet stays at that tempo', `"${nm}"`);
+  await p.evaluate(() => closeMetronome()); await sleep(200);
+  // two devices saving at once: the lower best saved last never overwrites the higher one
+  { const r = ex.find(x => x.exercise === '12'); r.best_bpm = 50;
+    let open; holdPatch = new Promise(res => { open = res; });
+    await p.evaluate(async () => { localStorage.removeItem('lg_ladder:click-test-fm-user'); await LGLadder.load(true); flOpen(9301); }); await sleep(500);
+    await p.tap('#fmBox .fm-go[data-x="12"]'); await sleep(200);
+    await p.evaluate(() => { const e = document.getElementById('mSlider'); e.value = 55; e.dispatchEvent(new Event('input')); }); await sleep(200);
+    await p.tap('#fmClean'); await sleep(400);         // this device's 55 is on its way, held before the update
+    r.best_bpm = 60;                                    // another device saves 60 meanwhile
+    open(); await sleep(900);
+    row(r.best_bpm === 60 && /best 60 of 60/.test(await txt('#fmBest')), 'Tempo ladder: two devices saving at once (55 here, 60 there): the account keeps 60, and this device shows it', `account best ${r.best_bpm}, strip "${await txt('#fmBest')}"`);
+    await p.evaluate(() => closeMetronome()); await sleep(200); }
+  // an offline reset, then a Clean at 40, then a reload while still offline, then back online: the account ends at 40
+  { const r = ex.find(x => x.exercise === '12'); r.best_bpm = 60;
+    await p.evaluate(async () => { localStorage.removeItem('lg_ladder:click-test-fm-user'); await LGLadder.load(true); flOpen(9301); }); await sleep(500);
+    const offH = rr => rr.request().method() === 'GET' ? rr.fallback() : rr.abort('internetdisconnected');
+    await p.route(/\/rest\/v1\/exercise_progress/, offH);
+    await p.tap('#fmBox .fm-go[data-x="12"]'); await sleep(200);
+    await p.tap('#fmReset'); await sleep(100); await p.tap('#fmReset'); await sleep(400);
+    await p.tap('#fmClean'); await sleep(500);
+    const off = await txt('#fmBest');
+    await p.evaluate(() => closeMetronome());
+    await p.evaluate(async () => { await LGLadder.load(true); flOpen(9301); }); await sleep(600);   // the account's read still says 60
+    const kept = await txt('#fmBox');
+    await p.unroute(/\/rest\/v1\/exercise_progress/, offH);
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1200);
+    row(/best 40 of 60/.test(off) && /Exercise 12\s*best 40 of 60/.test(kept) && r.best_bpm === 40, 'Tempo ladder: a reset and a Clean made offline survive a read of the old best, and reach the account as 40 once online', `offline "${off}", after a read "${(kept.match(/Exercise 12[^E]*/) || [''])[0].trim()}", account best ${r.best_bpm}`); }
   // a lesson with no target tempo shows no ladder
   await p.evaluate(() => flOpen(9302)); await sleep(600);
   row(!(await p.$('#fmBox')) && !!(await p.$('#feBox')), 'Tempo ladder: a lesson with no target tempo shows no ladder (its exercise boxes still show)', `ladder ${!!(await p.$('#fmBox'))}`);

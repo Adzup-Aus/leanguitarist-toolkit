@@ -84,28 +84,37 @@ const LGLadder=(()=>{
     if(!signedIn() || uid()!==u) return false;
     const k=key(lesson,ex), mine=rows[k]; if(!mine||!mine.dirty) return true;
     const snap=Object.assign({},mine);
+    const L=Number(lesson), X=String(ex), when=()=>new Date().toISOString();
     try{
-      let val=snap.best==null?null:Number(snap.best);
-      /* a clean run never lowers a best saved from another device: read the account's best first */
-      if(!snap.reset && val!=null){
-        cost("ladder: read one best tempo");
-        const {data,error}=await sb.from("exercise_progress").select("best_bpm").eq("lesson_id",Number(lesson)).eq("exercise",String(ex)).maybeSingle();
+      /* 1. a reset waiting to be sent goes first, so a clean run made after it (even offline) lands on top */
+      if(snap.reset){
+        cost("ladder: reset best tempo");
+        const {error}=await sb.from("exercise_progress").update({best_bpm:null, best_at:null, updated_at:when()}).eq("user_id",u).eq("lesson_id",L).eq("exercise",X);
         if(error) throw error;
-        if(data&&data.best_bpm!=null) val=Math.max(val,Number(data.best_bpm));
+        if(uid()!==u) return false;
       }
-      if(uid()!==u) return false;
-      cost("ladder: save best tempo");
-      /* only the ladder's own columns: the exercise tick (done_at) is left as it is */
-      const rec={user_id:u, lesson_id:Number(lesson), exercise:String(ex), best_bpm:val, best_at:val==null?null:new Date().toISOString(), updated_at:new Date().toISOString()};
-      const {error}=await sb.from("exercise_progress").upsert(rec,{onConflict:"user_id,lesson_id,exercise"});
-      if(error) throw error;
-      if(uid()!==u){ settleFor(u,k,snap,val); return false; }
+      /* 2. the best, raised only: one conditional update in the database, so two devices saving at once
+         can never lower it (the row is made first if missing, without touching an existing row).
+         Only the ladder's own columns: the exercise tick (done_at) is left as it is. */
+      let stored=null;
+      if(snap.best!=null){
+        const val=Number(snap.best), t=when();
+        cost("ladder: save best tempo");
+        let r=await sb.from("exercise_progress").upsert({user_id:u, lesson_id:L, exercise:X, best_bpm:val, best_at:t, updated_at:t},{onConflict:"user_id,lesson_id,exercise", ignoreDuplicates:true});
+        if(r.error) throw r.error;
+        r=await sb.from("exercise_progress").update({best_bpm:val, best_at:t, updated_at:t}).eq("user_id",u).eq("lesson_id",L).eq("exercise",X).or("best_bpm.is.null,best_bpm.lt."+val);
+        if(r.error) throw r.error;
+        r=await sb.from("exercise_progress").select("best_bpm").eq("lesson_id",L).eq("exercise",X).maybeSingle();
+        if(r.error) throw r.error;
+        stored=r.data&&r.data.best_bpm!=null?Number(r.data.best_bpm):val;
+      }
+      if(uid()!==u){ settleFor(u,k,snap,stored); return false; }
       changed[u+"|"+k]=Date.now();
       delete failed[u+"|"+k];
       const now=rows[k]||{};
-      if(now.best===snap.best && !!now.reset===!!snap.reset){ if(val==null) delete rows[k]; else rows[k]={best:val}; keep(); }
-      else setTimeout(()=>save(lesson,ex),0);
-      redraw();
+      if(now.best===snap.best && now.reset===snap.reset){ if(stored==null) delete rows[k]; else rows[k]={best:stored}; }
+      else{ if(snap.reset && now.reset===snap.reset) delete now.reset; /* that reset is sent: only the newer change is left */ setTimeout(()=>save(lesson,ex),0); }
+      keep(); redraw();
       return true;
     }catch(e){
       if(uid()!==u) return false;
@@ -114,18 +123,21 @@ const LGLadder=(()=>{
       return false;
     }
   }
-  function settleFor(u,k,snap,val){
+  function settleFor(u,k,snap,stored){
     try{
       const all=JSON.parse(localStorage.getItem(storeKey(u))); if(!all||typeof all!=="object") return;
-      const r=all[k]; if(!r||!r.dirty||r.best!==snap.best) return;
-      if(val==null) delete all[k]; else all[k]={best:val};
+      const r=all[k]; if(!r||!r.dirty||r.best!==snap.best||r.reset!==snap.reset) return;
+      if(stored==null) delete all[k]; else all[k]={best:stored};
       localStorage.setItem(storeKey(u),JSON.stringify(all));
     }catch(_){}
   }
+  /* A reset not yet sent is kept with the change after it (a reset id), so it survives a reload and an
+     offline Clean, and is sent before the new best. */
   function setBest(lesson,ex,val,reset){
     readRows();
-    const k=key(lesson,ex);
-    rows[k]={best:val, dirty:true}; if(reset) rows[k].reset=true;
+    const k=key(lesson,ex), prev=rows[k];
+    const pending=reset?Date.now():(prev&&prev.dirty&&prev.reset)||undefined;
+    rows[k]={best:val, dirty:true}; if(pending) rows[k].reset=pending;
     changed[uid()+"|"+k]=Date.now();
     keep(); save(lesson,ex);
   }
@@ -163,6 +175,21 @@ const LGLadder=(()=>{
   /* ---------- the ladder strip inside the metronome ---------- */
   let cur=null;   /* {lesson, ex, t, bpm, past, msg, resetArm} while a ladder is open */
   const $=id=>document.getElementById(id);
+  /* the metronome's own tempo: the ladder always follows it, so +, -, the slider and Tap tempo can never
+     put the ladder and the click out of step, and Clean credits the tempo actually played */
+  function live(){ const b=window.LGMetronome&&LGMetronome.state?Number(LGMetronome.state.bpm):NaN; return Number.isFinite(b)?b:(cur?cur.bpm:MIN); }
+  function syncLive(){
+    if(!cur) return;
+    const b=live(); if(b===cur.bpm) return;
+    cur.bpm=b; if(b>cur.t) cur.past=true;   /* set above the target by hand: the player chose to go on */
+    cur.resetArm=false; cur.msg="Tempo set to "+b+" by hand. Play it through, then tap Clean or Not yet.";
+    drawStrip();
+  }
+  let watching=false;
+  function watchTempo(){
+    if(watching) return; const el=$("mBpm"); if(!el || typeof MutationObserver==="undefined") return;
+    watching=true; new MutationObserver(syncLive).observe(el,{childList:true,characterData:true,subtree:true});
+  }
   function setTempo(n){
     const s=$("mSlider"); if(!s) return;
     s.value=n; s.dispatchEvent(new Event("input",{bubbles:true}));   /* the metronome's own tempo control: no jump in the click */
@@ -197,10 +224,12 @@ const LGLadder=(()=>{
     const sheet=document.querySelector("#metroModal .sheet"); if(!sheet) return;
     let s=$("fmStrip");
     if(!s){ s=document.createElement("div"); s.id="fmStrip"; s.className="fm-strip"; const head=sheet.querySelector(".f5-head"); head?head.after(s):sheet.prepend(s); }
-    drawStrip();
+    drawStrip(); watchTempo();
+    load(true);   /* the account's best now, so a best saved on another device shows in the strip */
   }
   function clean(){
     if(!cur) return;
+    cur.bpm=live();
     const b=best(cur.lesson,cur.ex), nb=better(b,cur.bpm);
     if(nb!==b) setBest(cur.lesson,cur.ex,nb,false);
     const was=cur.bpm;
@@ -213,8 +242,8 @@ const LGLadder=(()=>{
     }
     drawStrip(); drawCard();
   }
-  function notYet(){ if(!cur) return; cur.resetArm=false; cur.msg="Stay at "+cur.bpm+" and play it again. Slow and clean beats fast and messy."; drawStrip(); }
-  function goPast(){ if(!cur) return; cur.past=true; cur.resetArm=false; cur.bpm=nextBpm(cur.bpm,cur.t,true); setTempo(cur.bpm); cur.msg="Past the target: up 5 to "+cur.bpm+"."; drawStrip(); }
+  function notYet(){ if(!cur) return; cur.bpm=live(); cur.resetArm=false; cur.msg="Stay at "+cur.bpm+" and play it again. Slow and clean beats fast and messy."; drawStrip(); }
+  function goPast(){ if(!cur) return; cur.bpm=live(); cur.past=true; cur.resetArm=false; cur.bpm=nextBpm(cur.bpm,cur.t,true); setTempo(cur.bpm); cur.msg="Past the target: up 5 to "+cur.bpm+"."; drawStrip(); }
   function tick(){ if(!cur||typeof LGExercises==="undefined") return; if(!LGExercises.isDone(cur.lesson,cur.ex)) LGExercises.toggle(cur.lesson,cur.ex); cur.msg="Exercise "+cur.ex+" ticked as done."; drawStrip(); }
   function reset(){
     if(!cur) return;
