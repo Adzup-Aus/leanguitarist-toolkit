@@ -115,7 +115,9 @@ async function fpOpen(path,what,allowed){
     try{ if(window.LGOps) LGOps.logCost("printables: signed link","supabase:call",1); }catch(_){}
     const {data,error}=await sb.storage.from(FP_BUCKET).createSignedUrl(path,FP_LINK_SECONDS);
     if(error||!data||!data.signedUrl) throw error||new Error("no signed link");
-    if(w&&!w.closed) w.location.href=data.signedUrl; else location.href=data.signedUrl;
+    /* the new tab when it opened; the same tab only when the browser blocked the new one (a tab the
+       player closed while waiting means they changed their mind: the lesson stays) */
+    if(w&&!w.closed) w.location.href=data.signedUrl; else if(!w) location.href=data.signedUrl;
   }catch(e){
     try{ if(w&&!w.closed) w.close(); }catch(_){}
     /* storage refusing a non-member is the policy working, not an error; a file the player may open

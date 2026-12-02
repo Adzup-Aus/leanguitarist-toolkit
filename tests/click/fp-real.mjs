@@ -17,6 +17,15 @@ await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof 
 await p.evaluate(async () => { await LGClub.refresh(); await LGLessons.load(true); });
 await sleep(1500);
 const me = await p.evaluate(() => ({ email: sbUser.email, member: LGClub.isMember(), n: LGLessons.list().length }));
+// the new tab: a real popup, which must load a PDF
+async function openAndGetPdf(tapSel) {
+  const pop = ctx.waitForEvent('page', { timeout: 20000 });
+  await p.tap(tapSel);
+  const np = await pop;
+  const resp = await np.waitForResponse(r => /\/storage\/v1\/object\/sign\/printables\//.test(r.url()), { timeout: 20000 }).catch(() => null);
+  const info = resp ? { status: resp.status(), type: resp.headers()['content-type'] || '', bytes: Number(resp.headers()['content-length'] || 0) || (await resp.body().catch(() => Buffer.alloc(0))).length, path: decodeURIComponent(resp.url().split('/printables/')[1].split('?')[0]) } : { status: 0 };
+  await np.close(); return info;
+}
 if (as === 'buyer') {
   row(!me.member && me.n > 0, 'Signed in on the preview through the test link as a buyer outside the club', `${me.email.replace(/^[^+]*\+/, '…+')}, member ${me.member}, ${me.n} lessons`);
   const L = await p.evaluate(() => LGLessons.list().map(l => ({ id: l.id, title: l.title, tool: l.practice_tool, pages: l.book_pages, path: l.printable_path, free: l.free })));
@@ -38,15 +47,6 @@ if (as === 'buyer') {
 row(me.member && me.n > 0, 'Signed in on the preview through the test link as a club member', `${me.email.replace(/^[^+]*\+/, '…+')}, member ${me.member}, ${me.n} lessons`);
 const L = await p.evaluate(() => LGLessons.list().map(l => ({ id: l.id, title: l.title, ex: l.exercises, tool: l.practice_tool, set: l.practice_setting, bpm: l.practice_bpm, pages: l.book_pages, path: l.printable_path, free: l.free })));
 row(L.some(l => l.tool) && L.some(l => l.path), 'The published lessons carry practice_tool, practice_setting, practice_bpm and printable_path', `${L.filter(l => l.tool).length} with a tool, ${L.filter(l => l.path).length} with a path`);
-// the new tab: a real popup, which must load a PDF
-async function openAndGetPdf(tapSel) {
-  const pop = ctx.waitForEvent('page', { timeout: 20000 });
-  await p.tap(tapSel);
-  const np = await pop;
-  const resp = await np.waitForResponse(r => /\/storage\/v1\/object\/sign\/printables\//.test(r.url()), { timeout: 20000 }).catch(() => null);
-  const info = resp ? { status: resp.status(), type: resp.headers()['content-type'] || '', bytes: Number(resp.headers()['content-length'] || 0) || (await resp.body().catch(() => Buffer.alloc(0))).length, path: decodeURIComponent(resp.url().split('/printables/')[1].split('?')[0]) } : { status: 0 };
-  await np.close(); return info;
-}
 const reading = L.find(l => l.tool === 'printable' && l.path === 'g4-s1/p17.pdf') || L.find(l => l.tool === 'printable' && l.path);
 await p.evaluate(id => flOpen(id), reading.id); await sleep(800);
 let r = await openAndGetPdf('#fpGo');
