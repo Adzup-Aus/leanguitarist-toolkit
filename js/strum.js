@@ -40,19 +40,21 @@ function svHit(idx,i){
 function svPanel(idx){
   if(svViewIdx===idx&&svView) return svView;
   document.querySelectorAll(".sv-panel").forEach(p=>{p.hidden=true;p.innerHTML="";});
-  if(svView){svView.destroy();svView=null;} svStepCancel();
+  if(svView){svView.destroy();svView=null;} svStepCancel(); svFollowStop();
   const el=document.getElementById("svp-"+idx); if(!el||typeof LGStrumVis==="undefined") return null;
   const set=LGStrumVis.settings();
   el.innerHTML=`<canvas class="sv-canvas" aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>
     <div class="sv-row">
       <button class="btn ghost sv-slow ${svSlow?"on":""}" aria-pressed="${svSlow}" onclick="svToggleSlow(${idx})">Slow: ${svSlow?"on":"off"}</button>
       <button class="btn ghost sv-step" onclick="svStep(${idx})">Step &rsaquo;</button>
+      ${typeof LGHear!=="undefined"?`<button class="btn ghost sv-follow" aria-pressed="false" onclick="svFollowToggle(${idx})">Follow my strum</button>`:""}
     </div>
     <div class="sv-row">
       <div class="chips sv-views"><button class="chip ${set.view==="me"?"on":""}" data-v="me" onclick="svSet('view','me')">My view</button><button class="chip ${set.view==="mirror"?"on":""}" data-v="mirror" onclick="svSet('view','mirror')">Mirror</button></div>
       <div class="chips sv-hands"><button class="chip ${set.hand==="R"?"on":""}" data-v="R" onclick="svSet('hand','R')">Right-handed</button><button class="chip ${set.hand==="L"?"on":""}" data-v="L" onclick="svSet('hand','L')">Left-handed</button></div>
     </div>
-    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand. Red: it strums through the strings. White, with a shadow: it passes in the air without touching them. The narrow picture beside it shows the same from the side: through the dots, or out in the air. Slow plays at half speed; Step moves one step per tap, misses included, so you can see the hand keep moving.</div>`;
+    ${typeof LGHands!=="undefined"?LGHands.row():""}
+    <div class="sv-note">Copy the pick: it keeps moving like your strumming hand. Red: it strums through the strings. White, with a shadow: it passes in the air without touching them. The narrow picture beside it shows the same from the side: through the dots, or out in the air. Slow plays at half speed; Step moves one step per tap, misses included, so you can see the hand keep moving. Follow my strum listens instead: the picture moves on each time it hears you strum, so both hands stay on the guitar.</div>`;
   el.hidden=false; svViewIdx=idx;
   svView=LGStrumVis.create(el.querySelector("canvas"),{steps:PATTERNS[idx].steps});
   return svView;
@@ -69,10 +71,12 @@ function svButtons(idx,playing){
 function svStopRun(){
   const r=svRun; svRun=null; if(!r) return;
   r.clock.stop(); if(svView) svView.stop(); svHit(r.idx,-1); svButtons(r.idx,false);
+  if(typeof LGHands!=="undefined") LGHands.disarm("strum");
   const secs=(Date.now()-r.started)/1000;
   if(typeof plAdd==="function"&&secs>=1) plAdd("playalong",secs);
 }
 function togglePattern(idx){
+  svFollowStop();
   const playingThis=!!(svRun&&svRun.idx===idx);
   seqStop();   /* stops a song's play button, and this pattern player too (seq.hl below) */
   svStepCancel();   /* and Step strokes still queued */
@@ -95,6 +99,7 @@ function togglePattern(idx){
   seq={on:true,t:null,i:0,steps:[],bpm:svBpm(idx),hl:i=>{ if(i<0) svStopRun(); },id:"pat:"+idx};
   svButtons(idx,true);
   if(view) view.start(); clock.start();   /* picture first: clock.start() books the first steps at once */
+  if(typeof LGHands!=="undefined") LGHands.arm("strum",()=>{ if(svRun&&svRun.clock===clock) seqStop(); },"The strum stopped");   /* F12: no tap needed to stop */
 }
 function svTempo(idx,v){
   patTempo[idx]=+v; svBpmText(idx);
@@ -117,6 +122,7 @@ function svStepCancel(){
   if(svStepOut){ const g=svStepOut, r=g.context.currentTime; g.gain.cancelScheduledValues(r); g.gain.setValueAtTime(g.gain.value,r); g.gain.linearRampToValueAtTime(0,r+0.01); setTimeout(()=>{ try{g.disconnect();}catch(e){} },100); svStepOut=null; }
 }
 function svStep(idx){
+  svFollowStop();
   seqStop();   /* stops a playing pattern or a song's play button */
   ensureAudio(); const view=svPanel(idx); const p=PATTERNS[idx];
   const spt=60/(patTempo[idx]/2)/2, n=svStepAt[idx]||0, d=p.steps[n%8];
@@ -132,7 +138,41 @@ function svStep(idx){
   svStep._h=setTimeout(()=>{ if(!svRun) svHit(idx,-1); },wait+Math.max(600,spt*1000)); svStepTimers.push(svStep._h);
   svStepAt[idx]=(n+1)%8;
 }
-document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) seqStop(); });
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&svRun) seqStop(); if(document.hidden) svFollowStop(); });
+/* F12, hands-free Step: "Follow my strum" listens (js/hear.js) and moves the picture one
+   strum on each time it hears the player strum, showing the misses before it on the way;
+   it makes no sound itself, so it never hears itself. Stops on Play, Step, another pattern,
+   leaving the tab or the app. */
+let svFollow=null, svFollowBusy=false, svFollowGen=0;
+async function svFollowToggle(idx){
+  if(svFollow||svFollowBusy){ svFollowStop(); return; }
+  const my=++svFollowGen;
+  if(typeof LGMic==="undefined"||typeof LGHear==="undefined") return;
+  seqStop(); svStepCancel(); ensureAudio();
+  svFollowBusy=true; let ok=false;
+  try{ ok=await LGMic.ask({title:"Let the picture follow your strum",text:"It listens for your strums and moves the strum picture on each time, so you don't need to tap Step."}); }finally{ svFollowBusy=false; }
+  if(my!==svFollowGen) return;
+  if(!ok){ if(typeof toast==="function") toast("Follow needs the microphone. Tap Step instead"); return; }
+  const view=svPanel(idx); if(!view) return;
+  svFollowBusy=true;
+  try{ const lis=await LGHear.listen(f=>{ if(f.onset) svFollowStrum(idx); },{onEnd:()=>{ svFollow=null; svFollowButtons(); }});
+    svFollowBusy=false;
+    if(my!==svFollowGen||document.hidden||!document.getElementById("t-strum").classList.contains("active")||svViewIdx!==idx){ lis.stop(); return; }
+    svFollow={idx,lis}; }
+  catch(e){ svFollowBusy=false; if(window.LGOps&&LGOps.logError) try{LGOps.logError("strum follow",e)}catch(_){} if(typeof toast==="function") toast("The microphone didn't start"); }
+  svFollowButtons();
+}
+function svFollowStop(){ svFollowGen++; svFollowBusy=false; if(svFollow){ try{ svFollow.lis.stop(); }catch(_){} svFollow=null; } svFollowButtons(); }
+function svFollowButtons(){ document.querySelectorAll(".sv-follow").forEach(b=>{ const on=!!svFollow; b.classList.toggle("on",on); b.setAttribute("aria-pressed",String(on)); b.textContent=on?"Following: stop":"Follow my strum"; }); }
+function svFollowStrum(idx){
+  if(!svView||svViewIdx!==idx) return;
+  const p=PATTERNS[idx]; let n=svStepAt[idx]||0, k=0; const t0=ctx.currentTime+0.02, quick=0.09;
+  while(p.steps[n%8]==="-"&&k<8){ svView.once(t0+k*quick,n,quick,0.04); n=(n+1)%8; k++; }   /* the misses, quickly */
+  svView.once(t0+k*quick,n,0.25,0.04); svHit(idx,n%8);
+  svStepAt[idx]=(n+1)%8;
+}
+(function(){ const sec=document.getElementById("t-strum"); if(!sec||typeof MutationObserver==="undefined") return;
+  new MutationObserver(()=>{ if(!sec.classList.contains("active")) svFollowStop(); }).observe(sec,{attributes:true,attributeFilter:["class"]}); })();
 function goPattern(id){
   switchTab("strum");
   const elp=document.getElementById("pat-"+id);

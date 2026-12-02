@@ -124,7 +124,11 @@ async function makeWorker({ sw = false, signedIn = true } = {}) {
     const ovs = [...document.querySelectorAll('.show, .gate')].filter(e => e.id !== 'toast' && (e.classList.contains('show') || getComputedStyle(e).display !== 'none') && e.getBoundingClientRect().height > 0);
     const inOv = ovs.length ? els.filter(e => ovs.some(o => o.contains(e))) : els;
     // a control under something else cannot be tapped: keep only those on top
-    const top = inOv.filter(e => { const r = e.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), y = r.top + r.height / 2; if (y < 0 || y > innerHeight) return true; const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e) || (e.tagName === 'INPUT' && e.labels && [...e.labels].some(l => l.contains(h)))); });
+    // a control scrolled out of view counts only inside the top-most open sheet: one under another sheet
+    // (the chord pop-up over play-along) cannot be tapped however far it is scrolled (F12, 2 Dec 2026)
+    const zOf = o => { let z = 0; for (let n = o; n && n !== document.body; n = n.parentElement) { const v = parseInt(getComputedStyle(n).zIndex, 10); if (!isNaN(v)) z = Math.max(z, v); } return z; };
+    const topOv = ovs.length ? ovs.slice().sort((a, b) => zOf(b) - zOf(a))[0] : null;
+    const top = inOv.filter(e => { const r = e.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), y = r.top + r.height / 2; if (y < 0 || y > innerHeight) return !topOv || topOv.contains(e); const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e) || (e.tagName === 'INPUT' && e.labels && [...e.labels].some(l => l.contains(h)))); });
       return top;
     };
   }, { signedIn, key: SB_KEY, buyer: BUYER });
@@ -447,6 +451,7 @@ try {
 allSigned.push(out);
 
 // ---------- 3. the metronome does what its buttons say ----------
+if (process.env.CT_PROGRESS) console.error('[section 3: metronome]', Math.round((Date.now() - t0) / 1000), 's');
 // (from the F5 fix live test, 25 Nov 2026: tempo maths, two-finger hold, tap tempo, beats, strum)
 try {
   await fresh(page);
@@ -705,6 +710,7 @@ try {
   row(m1 === m0 + 1 && m2 === m1, 'Metronome: Stop logs the time as practice, closing adds nothing', `practice entries ${m0} -> ${m1}, after closing ${m2}`);
 } catch (e) { row(false, 'Strum picture checks', String(e.message || e).split('\n')[0]); }
 // ---------- 4. the Lean Guitarist Club lock (FC) ----------
+if (process.env.CT_PROGRESS) console.error('[section 4: club lock]', Math.round((Date.now() - t0) / 1000), 's');
 // The club states sit behind sign-in, so the walk above sees only the signed-out card. Here the test
 // plays a signed-in player in the page (sbUser and accessOk set in the browser, no real session) and
 // answers the app's read of its own access row itself, so no account is needed and nothing is written.
@@ -829,6 +835,7 @@ try {
 } catch (e) { row(false, 'Club checks', String(e.message || e).split('\n')[0]); }
 
 // ---------- 5. the lesson library (FL) ----------
+if (process.env.CT_PROGRESS) console.error('[section 5: library]', Math.round((Date.now() - t0) / 1000), 's');
 // The walk above reaches the Lessons tab as the pretend buyer (not in the club) with 3 walk lessons. Here
 // the test plays a signed-in player in the page, answers the reads of the lessons, the player's progress and their access
 // row itself (3 test lessons), and the player address request, so no account is needed and nothing is
@@ -975,7 +982,175 @@ try {
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
 
-// ---------- 6. exercise ticks (FE) ----------
+// ---------- 6. the teacher check and the cancel steps (AS) ----------
+if (process.env.CT_PROGRESS) console.error('[section 6: teacher check]', Math.round((Date.now() - t0) / 1000), 's');
+// Members only, so the walk never reaches them. The test plays a club member in the page and answers the
+// lesson, progress and access reads itself, as in section 5. Buy links are switched on by hand in the page
+// (one setting each) and checked, not opened.
+try {
+  const p = page;
+  // CT_SHOTS=<folder> saves a picture of each teacher check screen, for review
+  const shot = async n => { if (process.env.CT_SHOTS) { try { await p.screenshot({ path: process.env.CT_SHOTS + '/' + n + '.png', fullPage: true }); } catch (_) {} } };
+  await fresh(p);
+  const L = [
+    { id: 9101, shelf: 'course', position: 1, level: 1, skill: 'picking', title: 'AS lesson one', exercises: null, seconds: 60, free: true },
+    { id: 9102, shelf: 'course', position: 2, level: 1, skill: 'picking', title: 'AS lesson two', exercises: '6 to 10', seconds: 60, free: false },
+    { id: 9103, shelf: 'course', position: 3, level: 1, skill: 'picking', title: 'AS lesson three', exercises: '10a to 12', seconds: 60, free: false },
+  ];
+  let member = true, status = 'active', srvProg = [];
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  await p.route(/\/rest\/v1\/lessons\?/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(L) }));
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); } return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); });
+  await p.route(/\/rest\/v1\/lesson_progress/, r => { const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); if (r.request().method() === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? null : srvProg) }); held++; return r.fulfill({ status: 200, contentType: 'application/json', body: '[{"lesson_id":0}]' }); });
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(10 * 864e5), club_status: status } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  // saves go through public.lesson_progress_save(), answered here the way the database merges a mark
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    let x = srvProg.find(y => y.lesson_id === b.p_lesson); if (!x) { x = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null }; srvProg.push(x); }
+    x.position_s = b.p_position || 0; x.seen = b.p_seen || x.seen;
+    if (b.p_mark === 'undo') x.done_at = null; else if (b.p_mark === 'done' || b.p_mark === 'auto') x.done_at = x.done_at || new Date().toISOString();
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
+  });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
+
+  await signIn();
+  const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
+  row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
+  // the real course order and exercise numbers (Baserow lesson cards, table 876, 71 lessons, 2 Dec 2026): each of the
+  // 8 checkpoints must fall on exactly one lesson, in order, so none is skipped or shown twice
+  const realEx = ["tuning", "1c", "1a", "1b", "1", "2", "3", "4", "5", "6 to 10", "10a", "11 to 15", "16 to 19", "20 to 23", "24 to 26", "27 to 33", "34 to 37", "38 to 39", "40 to 42", "43 to 44", "45 to 48", "49 to 52", "53 to 60", "61 to 66", "67 to 71", "72 to 75", "76 to 78", "79 to 82", "83 to 85", "86 to 112", "113 to 116", "117 to 120", "121 to 123", "124 to 127", "127A", "128 to 131", "132 to 136", "137 to 138", "146 to 149", "150 to 153", "154 to 157", "158 to 161", "162 to 168", "169 to 172", "173 to 175", "176 to 177", "178 to 181", "185 to 188", "189 to 191", "192 to 193", "194 to 197", "198 to 200", "201 to 203", "204 to 205", "206 to 209", "206 to 209", "210 to 213", "214 to 216", "217 to 218", "219", "219.1", "220 to 226", "227 to 233", "234", "235 to 237", "238 to 241", "242 to 244", "245 to 248", "249 to 252", "253 to 256", "257 to 259"];
+  const realCp = await p.evaluate(ex => { const list = ex.map((e, k) => ({ shelf: 'course', position: k + 1, exercises: e })); return list.map(l => LGAssess.checkpointOf(l, list)).filter(Boolean); }, realEx);
+  row(realCp.join(',') === '10,44,112,153,193,209,234,259', 'Teacher check: on the real course, each of the 8 checkpoints falls on one lesson, in order', realCp.join(', '));
+
+  // a member, lesson not done: the small card, which opens the sheet with the three offers and the guide
+  await p.evaluate(() => flOpen(9103)); await sleep(500);
+  let t = await txt('#asSlot');
+  row(/Teacher check/.test(t) && /45 minutes on Zoom/.test(t), 'Teacher check: a member sees the card on a lesson page', t.slice(0, 90));
+  await shot('1-lesson-card');
+  await p.tap('#asLesson .as-btn'); await sleep(200);
+  let sh = await txt('#siBody');
+  row((await gate()) && /One teacher check \$47/.test(sh) && /4 teacher checks \$159/.test(sh) && /Coaching Room \$637/.test(sh) && /Original sound for musicians/.test(sh) && /Charged in US dollars/.test(sh) && !/US\$|A\$/.test(sh), 'Teacher check: See the options opens the three offers and the Zoom guide', sh.slice(0, 120));
+  await shot('2-offers-sheet');
+  const soon = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length);
+  row(soon === 3, 'Teacher check: while the switch is off, the three buttons read Opening soon', soon + ' of 3');
+  await p.evaluate(() => closeSignin());
+  await p.evaluate(() => { LGAssess.cfg.live = true; asOpen(); }); await sleep(200);
+  const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
+  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && /6b0e5e3821a48a3872d2addf/.test(links[2]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
+  await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
+  row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
+  await p.evaluate(() => { LGAssess.cfg.live = false; });
+
+  // the checkpoint lesson done: the checkpoint card with the three offers, and skip
+  srvProg = [{ lesson_id: 9102, position_s: 0, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
+  await p.evaluate(async () => { await LGLessons.loadProg(true); flOpen(9102); }); await sleep(600);
+  // the page must still answer: a card the browser writes back differently once redrew itself forever and froze it
+  const alive = await Promise.race([p.evaluate(() => 1), sleep(3000).then(() => 0)]);
+  row(alive === 1, 'Teacher check: the lesson page stays responsive with the checkpoint card showing', alive ? 'answers' : 'frozen');
+  if (!alive) throw new Error('page frozen by the checkpoint card');
+  t = await txt('#asSlot');
+  row(/Checkpoint 1 of 8/.test(t) && /exercise 10/.test(t) && /\$47/.test(t) && /\$159/.test(t) && /\$637/.test(t) && /Not now, carry on/.test(t), 'Teacher check: a done checkpoint lesson shows the checkpoint card', t.slice(0, 110));
+  await shot('3-checkpoint-card');
+  const next = await p.$('#t-lesson .fl-nextbtn');
+  const inlineSoon = await p.evaluate(() => [...document.querySelectorAll('#asCheck .as-opt .as-btn')].filter(b => b.disabled && /Opening soon/.test(b.innerText)).length + ' of ' + document.querySelectorAll('#asCheck .as-opt').length + ', links ' + document.querySelectorAll('#asCheck a').length);
+  row(inlineSoon === '3 of 3, links 0', 'Teacher check: while the switch is off, the checkpoint card\'s three buttons read Opening soon', inlineSoon);
+  if (next) { await next.tap(); await sleep(500); }
+  const went = await txt('#t-lesson h2');
+  row(!!next && /AS lesson three/.test(went), 'Teacher check: Next lesson opens the next lesson with the checkpoint showing (nothing locked)', went || 'no button');
+  await p.evaluate(() => flOpen(9102)); await sleep(600);
+  await p.tap('#asCheck .as-btn.ghost:has-text("How to get ready")'); await sleep(200);
+  sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
+  row(/Before your teacher check/.test(sh), 'Teacher check: How to get ready opens the guide', sh.slice(0, 60));
+  await p.evaluate(() => { window.__asSet = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lg_as_skip')) throw new Error('quota'); return window.__asSet.call(this, k, v); }; });
+  await p.tap('#asCheck .as-skip'); await sleep(200);
+  await p.evaluate(() => { Storage.prototype.setItem = window.__asSet; });
+  t = await txt('#asSlot');
+  row(!/Checkpoint/.test(t) && /Teacher check/.test(t), 'Teacher check: Not now, carry on hides the checkpoint card, even when the phone refuses to store it', t.slice(0, 60));
+
+  // a checkpoint lesson that ticks itself done while open: the card appears without a redraw
+  srvProg = [];
+  await p.evaluate(async () => { localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGLessons.loadProg(true); flOpen(9102); }); await sleep(800);
+  const before = /Checkpoint/.test(await txt('#asSlot'));
+  await p.evaluate(() => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 56; s++) LGLessons._onTime(s, 60); }); await sleep(500);
+  t = await txt('#asSlot');
+  row(!before && /Checkpoint 1 of 8/.test(t), 'Teacher check: the checkpoint card appears when the lesson ticks itself done at 90%', `before ${before}, after "${t.slice(0, 30)}"`);
+
+  // not in the club: nothing shows
+  await p.evaluate(() => asOpen()); await sleep(200); const openBefore = await gate();
+  member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
+  const openAfter = await gate();
+  row(openBefore && !openAfter, 'Teacher check: the offers sheet closes if club access ends while it is open', `open ${openBefore}, after ${openAfter}`);
+  await p.evaluate(() => asOpen()); await sleep(200);
+  row(!(await gate()), 'Teacher check: the offers sheet does not open outside the club', String(await gate()));
+  row(!/Teacher check|Checkpoint/.test(await txt('#asSlot')), 'Teacher check: not shown to a player outside the club', (await txt('#asSlot')) || 'empty');
+
+  // the cancel steps: pause, then the practice pack, cancel on every step
+  member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+  await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
+  sh = await txt('#siBody');
+  row(/Pause for one month/.test(sh) && /restarts one month after that, at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
+  await shot('4-pause-step');
+  await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
+  sh = await txt('#siBody');
+  row(/Level 1 practice pack \$12/.test(sh) && /No thanks, cancel my club/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
+  await shot('5-practice-pack');
+  const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
+  row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
+  await p.tap('#siBody button:has-text("No thanks, cancel my club")'); await sleep(200);
+  sh = await txt('#siBody');
+  row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
+  await shot('6-cancel-step');
+  await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
+  row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
+  await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#siBody button:has-text("Cancel my club")'); await sleep(150);
+  row(/Cancel my membership/.test(await txt('#siTitle')), 'Cancel steps: cancel straight from the pause step', await txt('#siTitle'));
+  await p.evaluate(() => closeSignin());
+  status = 'trial'; await signIn(); await p.evaluate(() => asManage()); await sleep(200);
+  sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
+  row(!/Pause for one month/.test(sh) && /practice pack/.test(sh), 'Cancel steps: on the 7-day trial there is no pause, the pack comes first', sh.slice(0, 80));
+  status = 'cancelled'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+  const hasManage = /Manage my membership/.test(await txt('#siBody'));
+  await p.evaluate(() => asManage()); await sleep(200); sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
+  row(hasManage && /You've cancelled/.test(sh), 'Cancel steps: already cancelled says so', sh.slice(0, 80));
+  // switched on: pause and cancel go to n8n with the sign-in token, never the bare email alone
+  let leaveCalls = [];
+  await p.route(/webhook\/lea112-club-leave/, r => { held++; leaveCalls.push({ auth: r.request().headers()['authorization'] || '', body: r.request().postData() || '' }); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); });
+  status = 'active'; await signIn();
+  await p.evaluate(() => { LGAssess.cfg.live = true; sb.auth.getSession = async () => ({ data: { session: { access_token: 'as-test-token' } } }); asManage('pause'); }); await sleep(200);
+  await p.tap('#asLeave'); await sleep(500);
+  let lm = await txt('#asLeaveMsg');
+  row(leaveCalls.length === 1 && /Bearer as-test-token/.test(leaveCalls[0].auth) && /"choice":"pause"/.test(leaveCalls[0].body) && /pauses within 1 working day/.test(lm), 'Cancel steps: switched on, Pause my membership sends the request with the sign-in token', lm.slice(0, 80));
+  await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);
+  lm = await txt('#asLeaveMsg');
+  row(leaveCalls.length === 2 && /"choice":"cancel"/.test(leaveCalls[1].body) && /cancel your membership within 1 working day/.test(lm), 'Cancel steps: switched on, Cancel my membership sends the cancel', lm.slice(0, 80));
+  await p.unroute(/webhook\/lea112-club-leave/);
+  // a slow request: moving to another step while it is on its way shows it there, and its answer lands on that screen
+  await p.route(/webhook\/lea112-club-leave/, async r => { held++; await sleep(1500); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); });
+  await p.evaluate(() => asManage('pause')); await sleep(150); await p.tap('#asLeave'); await sleep(150);
+  await p.evaluate(() => asManage('cancel')); await sleep(150);
+  const pend = await p.evaluate(() => { const b = document.getElementById('asLeave'); return (b && b.disabled ? 'disabled' : 'ready') + ' | ' + ((document.getElementById('asLeaveMsg') || {}).textContent || ''); });
+  await sleep(1800); lm = await txt('#asLeaveMsg');
+  const after = await p.evaluate(() => { const b = document.getElementById('asLeave'); return b ? (b.hidden ? 'hidden' : b.disabled ? 'disabled' : 'ready') + ' ' + b.dataset.choice + ' ' + /Cancel my membership/.test(document.getElementById('siTitle').innerText) : 'none'; });
+  row(/^disabled \| Sending your pause request/.test(pend) && /pauses within 1 working day/.test(lm) && after === 'ready cancel true', 'Cancel steps: a request on its way shows on every step; its answer lands on the screen in front, whose own button still works', pend + ' then ' + lm.slice(0, 40) + '; cancel button ' + after);
+  await p.unroute(/webhook\/lea112-club-leave/);
+  await p.route(/webhook\/lea112-club-leave/, r => { held++; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, body: MARK }); });
+  await p.evaluate(() => asManage('cancel')); await sleep(200); await p.tap('#asLeave'); await sleep(500);
+  lm = await txt('#asLeaveMsg');
+  row(/didn't go through/.test(lm) && /info@leanguitarist\.com/.test(lm), 'Cancel steps: a refused request says so and gives the email', lm.slice(0, 80));
+  await p.unroute(/webhook\/lea112-club-leave/);
+  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; });
+  member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
+  row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
+  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
+} catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
+
+// ---------- 7. exercise ticks (FE) ----------
 // A signed-in player in the page, with the lessons, the club row, the lesson player and the player's
 // exercise ticks (public.exercise_progress) answered here, the way the database answers them: a member
 // or the free taster may write a tick in the lesson's range, anyone else is refused (42501). Nothing is written.
@@ -1104,6 +1279,7 @@ await browser.close();
 if (server) server.close();
 
 // ---------- the table ----------
+if (process.env.CT_PROGRESS) console.error('[results]', Math.round((Date.now() - t0) / 1000), 's');
 const w = Math.min(70, Math.max(...rows.map(r => r[1].length)));
 const secs = Math.round((Date.now() - t0) / 1000);
 const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' + [...heldHosts].join(', ') + ')' : ''}`;

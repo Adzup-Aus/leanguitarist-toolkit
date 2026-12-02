@@ -340,7 +340,7 @@ function smMapToggle(btn){
   pa.map=!pa.map; btn.classList.toggle("on",pa.map);
   const was=pa.playing; if(was) paStop();
   smPlan=pa.map? smLibraryPlan(pa.chords) : null; smRenderMap(-1,0);
-  const st=document.getElementById("paStatus"); if(st) st.textContent=pa.map?"The whole song, with an intro, verses, choruses and an ending.":"The chords loop with no end. Press Stop when you are done.";
+  const st=document.getElementById("paStatus"); if(st) st.textContent=pa.map?"The whole song, with an intro, verses, choruses and an ending.":"The chords loop, and stop by themselves after the time on the Stops by itself button.";
   if(was) paPlay(); /* playing goes on, from the top, in the new mode */
 }
 function smTuneToggle(btn){
