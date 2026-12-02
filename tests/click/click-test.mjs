@@ -124,7 +124,11 @@ async function makeWorker({ sw = false, signedIn = true } = {}) {
     const ovs = [...document.querySelectorAll('.show, .gate')].filter(e => e.id !== 'toast' && (e.classList.contains('show') || getComputedStyle(e).display !== 'none') && e.getBoundingClientRect().height > 0);
     const inOv = ovs.length ? els.filter(e => ovs.some(o => o.contains(e))) : els;
     // a control under something else cannot be tapped: keep only those on top
-    const top = inOv.filter(e => { const r = e.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), y = r.top + r.height / 2; if (y < 0 || y > innerHeight) return true; const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e) || (e.tagName === 'INPUT' && e.labels && [...e.labels].some(l => l.contains(h)))); });
+    // a control scrolled out of view counts only inside the top-most open sheet: one under another sheet
+    // (the chord pop-up over play-along) cannot be tapped however far it is scrolled (F12, 2 Dec 2026)
+    const zOf = o => { let z = 0; for (let n = o; n && n !== document.body; n = n.parentElement) { const v = parseInt(getComputedStyle(n).zIndex, 10); if (!isNaN(v)) z = Math.max(z, v); } return z; };
+    const topOv = ovs.length ? ovs.slice().sort((a, b) => zOf(b) - zOf(a))[0] : null;
+    const top = inOv.filter(e => { const r = e.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), y = r.top + r.height / 2; if (y < 0 || y > innerHeight) return !topOv || topOv.contains(e); const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e) || (e.tagName === 'INPUT' && e.labels && [...e.labels].some(l => l.contains(h)))); });
       return top;
     };
   }, { signedIn, key: SB_KEY, buyer: BUYER });

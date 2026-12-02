@@ -74,6 +74,19 @@ https://claude.ai/artifact/WLmUPnbE5pZCb7MhrxWCTa (version 1.1).
 - **Running cost** (US$ a month, confirm at checkout): about 1.20 at 25 members, 3.90 at 100 and
   18.30 at 500, almost all Bunny Stream delivery; Supabase, Netlify and n8n add nothing.
 
+### The hands-free rule (Cliff, 2 December 2026)
+
+Cliff, 2 December 2026: "with things like switching from a change drill or any drill or exercise
+that we ask the user to go through, we can't ask them at the same time to tap on the screen as well
+because they are using both their hands to play the guitar."
+
+**No drill or exercise asks for a tap while the player has both hands on the guitar.** A tap is fine
+before playing starts (choosing a chord, pressing Start) and after it ends (reading a score). In
+between, starting, counting, stopping and moving to the next step happen by sound (the app hears the
+guitar, for example the first strum starts the drill's minute), by a count-in, or by themselves
+(a timer, the end of a song). Every new feature keeps to this rule; its "done means" test checks it.
+What F12 changed to meet it is in section 5c.
+
 ## 2. What is there now (main, commit dd24661)
 
 - One static file, `index.html` (about 1,000 lines), plus `sw.js`, `manifest.webmanifest` and
@@ -255,6 +268,73 @@ counting.
 - **Tempo ladder (FM).** Target tempo from the lesson card (62 of the 70 lessons have one, per the course map). Start at the target minus 20 beats a minute, never under 40; step 5 on "Clean"; the best clean tempo is kept per exercise and never goes down unless the player resets it.
 - **Held until licensed:** besides the 4 commercial-song rows FL holds, "Smoke on the Water" (exercises 121 to 123) stays out of the library until licensed, like lessons 35 and 78 (parent session, 1 Dec 2026).
 
+## 5c. F12: hearing chords, and the hands-free changes
+
+Written by the F12 session (2 December 2026). Code: `js/hear.js` (the listening engine, the same
+code in the app and in the tests), `js/drill.js`, `js/chordcheck.js`, `js/handsfree.js`, small
+changes in `js/routine.js`, `js/strum.js`, `js/metronome.js`, `js/playalong.js`, `js/songmap.js`.
+Sound is worked out on the phone through `js/mic.js`; nothing is recorded, kept or sent.
+
+**How the app hears a chord.** About 50 times a second it looks at the last 0.17 s of sound, finds
+the clear notes between 75 and 2,000 Hz, and adds each to its note name (C, C#, D ... B). It
+compares that with each chord's expected sound: the notes of the chord shape in the chord library
+(`chordShape`), with their overtones. A new strum or pick is found when the sound rises in many
+frequency bands at once; steady noise (a fan, traffic) does not rise, so it does not count.
+
+**The drill, counting by ear (beta).** "Count by ear" is on unless the player picks "Count by
+tapping". Start asks for the microphone once, then the player's first strum of either chord starts
+the minute. A change counts when the other chord is heard for 5 looks in a row (about 0.1 s); a
+look that is not clearly one of the two chords (the moment of the change, a voice) is left out.
+The screen shows the two chords with the one heard lit, the sound level, and the changes heard.
+Without the microphone, or by choice, it counts by tapping as before (4 count-in clicks). A score
+counted by ear is saved with `by_ear: true` in its numbers.
+
+**The chord check (Tools, "Chord check").** The player holds a chord, presses Start once and picks
+each string from the thickest; the app follows by itself. For each pick it compares the sound just
+before and 0.2 to 0.5 s after it at the string's note and overtones: rings, muted (a short thud, or
+nothing that keeps ringing), or a wrong note (a different note that keeps ringing). The check
+starts on the first string that clearly rings; a quiet thud just before a string that rings marks
+the string passed over as muted. Then it says what to fix, naming the finger: its own finger for a
+fretted string, or the finger on the string beside it that may be leaning on it. A new pick after a
+result starts the check again. It warns when the room is noisy. Saved as a measurement (kind
+`chordcheck`, label the chord, numbers `{strings, rings, muted, wrong, missed}`); its minutes count
+as practice (`drill`).
+
+**How accurate it is (tested 2 December 2026, before a real guitar test).** No guitar was at hand,
+so every test used Joakim Groesvik's own recorded playing from the course videos (Dropbox, the
+Lean Guitarist Club course and training videos): his strums of G, C, D, E minor and A minor, and his
+single picked notes and muted strums. The test recordings are kept outside this public repository.
+The same code ran in Node on the recordings, and in Chrome through the app's real microphone path
+(Chrome's fake microphone playing the recording).
+
+| What | Result |
+|---|---|
+| Drill, Joakim's real change passages (exercise 173 to 175, two passes each) | G to E minor 7 of 7 changes; G to C 8 for 7 (the extra on his spoken count-in); G to A minor 9 for 7 or 8 |
+| Drill, 24 sequences per room spliced from his real strums (6 chord pairs, 1, 2 or 4 strums a chord, 0.6 to 1.2 s apart), exact truth | Changes counted right (about 610 true changes per room): quiet room 96%; a drummer 10 dB below the guitar 95%; people talking 10 dB below 90%; one person talking close, 6 dB below 90%; fan noise 15 dB below 86%; people talking as loud as the guitar 85% |
+| Chord check, 99 checks per room built from his real picked notes, a real muted thud or a note a fret off swapped in, exact truth | Quiet room: ringing strings called ringing 98%, muted strings found 86%, wrong notes flagged 73%, clean chords with every string right 14 of 15. Fan noise 20 and 12 dB below the picks: ringing 93% and 87%, muted found 82% and 83%. Talking or a drummer 15 dB below the picks: ringing 73% and 50%, muted found 68% and 72%. A fully muted chord, or a last string never picked, still ends the check by itself |
+| In Chrome, through the microphone path | Drills: 59 of 59, 60 of 60, 52 for 50, 44 for 42 (talking), 52 for 60 (fan); the minute started on the first strum, not on speech before it or a chord ringing at Start. Chord checks: 4 of 4 fully right (muted B in G, muted high E in D, muted D in E minor with fan noise, clean C). The 10-minute routine ran with one tap: the tuner, the drill (count-in, counted by ear), the return to the routine, the strum and play-along each started by themselves. The metronome stopped by itself after 60.1 s |
+
+What this means: in a quiet room the drill's count is within a change or two a minute, and the
+chord check finds most muted strings. Talking or music close by makes the chord check unreliable
+(it says so on screen); the drill copes better. Both are marked beta until Cliff's test on a real
+guitar.
+
+**The hands-free changes (section 1, "The hands-free rule").** Every tap that was needed with the
+guitar in hand, and what replaced it:
+
+| Where | Before | Now |
+|---|---|---|
+| Chord drill | Tap once for every change | Counted by ear; the first strum starts the minute (tap mode stays as the fallback) |
+| Chord drill inside the routine | Tap "Start the 1-minute drill", then Start, then "Back to the routine" | After 1 minute of slow changes, 4 count-in clicks start the drill by itself, counted by ear; the routine comes back by itself 6 s after the score |
+| Routine, Tune up | Tap "Open the tuner" | The tuner opens by itself (microphone on) and closes when the step ends |
+| Routine, Strum | Tap "Hear it with the click" | Starts by itself with the click; stops when the step ends (as before) |
+| Routine, The song | Tap "Play along", then Play | Play-along opens on the day's song and starts after its count-in |
+| Routine, moving on | (already by itself) | Unchanged: each step moves on by itself; Pause, Next and Back stay for before and after |
+| Strum tab, Step | One step per tap | "Follow my strum": the picture moves on each strum it hears (no sound of its own); Step by tap stays for looking without the guitar |
+| Strum tab Play, metronome, play-along with the song map off | Ran until the player tapped Stop | Stop by themselves after 1, 3 (default) or 5 minutes, or Never, one setting for all three ("lg_stopafter") |
+| Play-along with the song map on, tuner | (already ends by itself, or listens) | Unchanged |
+| Chord check | (new) | One tap on Start, then it follows the picks and restarts on the next pick |
+
 ## 6. Build tracker
 
 Each session updates its own row when it ends.
@@ -274,7 +354,7 @@ Each session updates its own row when it ends.
 | F9 | Not started | | | | |
 | F10 | Not started | | | | |
 | F11 | Not started | | | | |
-| F12 | Not started | | | | |
+| F12 | Done, merged 2 Dec 2026 (service worker cache v24), under section 7a rule 5 after 3 outside-check rounds: the one item still open, a test on a real guitar with a phone, touches none of saved data, sign-in, privacy, security or cost limits and is Cliff's test on the live app. The drill counts chord changes by ear (beta, tap counting stays as the fallback) and the chord check finds a muted string, both tested on Joakim Groesvik's real recorded guitar; the hands-free rule (section 1) and every mid-play tap replaced (section 5c) | F12 build session, 2 Dec 2026 | [#37](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/37) | Yes: deploy-preview-37 in Chrome with the fake microphone playing real recorded guitar (drills 59/59, 60/60, 52 for 50, 44 for 42 with talking, 52 for 60 with fan noise; chord checks 4 of 4 fully right); the routine run with one tap; the metronome stopping by itself after 60.1 s; click test 935 PASS on the local copy and the preview. Accuracy over 144 drill and 495 check sequences: section 5c. Evidence: shared notes folder, `F12-evidence.md`, `-r2`, `-r3`, `F12-shots/`, `F12-bench/` | Outside check: round 1 (#37-F12-r1-0242d0b, US$0.49) 12 items, 10 fixed, 2 answered (real guitar; the routine's timed run, then tested); round 2 (#37-F12-r2-6a3e6c5, US$0.73) 7 items, 5 fixed, 1 answered (the microphone already stops on leaving the app), 1 open (real guitar); round 3 (#37-F12-r3-e66782d, US$0.60) 6 items, 4 fixed and tested after the round (not re-checked), 1 open (real guitar). Total US$1.81. Click test: a control scrolled out of view now counts only inside the top-most open sheet (the chord pop-up over play-along covered the card's last row). Known limits (beta): the chord check is unreliable with talking or music close by and says so on screen; with talking, the minute can start about half a second early. The test recordings stay outside this public repository. **Cliff's steps:** the test link and taps in the F12 report |
 | SV | Done, merged 30 Nov 2026 (cache v17) after Cliff's yes on the one open item (30 Nov 2026: closing a running play-along or metronome counts the time played as practice, "it shouldn't be just with pressing stop"). Cliff then asked for a view that shows more clearly which strokes touch the strings: follow-up in the same session | Strum picture session, 30 Nov 2026, started from the main build session | [#23](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/23) | Yes: deploy-preview-23--leanguitar.netlify.app at 375 px, signed out. Drawn frames against the strums (strum(), chuck(), paGuide() times): for 115 of 115 strums on the Strum tab (Island 50 and 130 bpm, Rock Drive 50 to 130 without stopping), in play-along (80 to 120) and the metronome (60 to 140), the strum's step is crossed and the drawn pick passes the strings between the frame before and the frame after it; first frame after a strum median 1.3 to 13.7 ms, worst 20.4 ms, frames 16 ms apart. Pick direction right on all 48 steps of the 6 patterns. Click test local and on the preview: every control works (207 rows, 19 screens). Evidence: shared notes folder, `SV-evidence.md`, `SV-frames.json`, `SV-shots/` | Outside check: round 1 (#23-SV-r1-22bb3a5, US$0.67) GPT-6.2 blocking on 5, Grok on 1: Step froze the pick on the strings, Slow rounded odd speeds, Step wording ("one strum per tap" changed to one step per tap, misses included), stronger tests; all fixed. Round 2 (#23-SV-r2-2d8727b, US$0.52) GPT-6.2 on 4, Grok on 2: Step on a same-way pair, quick taps, caption, pictures started after their clock wiped the first marks (all fixed), drawn-frame timing (measured), runs under 1 s not logged (the practice log's own rule; wording changed). Round 3 (#23-SV-r3-9a3824a, US$0.51): Grok passed; GPT-6.2 on 4: Step sounds left over after Play and a stroke cut short after a speed change, both fixed and tested after the round (not re-checked, 3 rounds used); closing a running play-along or metronome logs the time played (kept on purpose; it touches saved practice data, so it is Cliff's call). Total check cost US$1.70.  Files: `js/strumvis.js` (draws only; `LGStrumVis.create(canvas,{steps,compact})`, `mark(time, step, secondsPerStep)` for each booked step, `start`, `stop`, `once` for Step; settings `lg_strumvis` on the device, not synced), `css/strumvis.css`; `js/strum.js` (pattern Play on `LGClock` in core.js's `seq`, so a song's play button, the metronome and play-along still stop it; Slow, Step, view switches), a few lines each in `js/playalong.js` and `js/metronome.js`, `index.html` (one stylesheet, one script), `sw.js` ASSETS. Practice kinds: Strum tab and play-along log `playalong`, the metronome `metronome` (no database change). Click test: new section 4 uses the picture's buttons, which appear only after Play |
 | SV2 | Done, merged 1 Dec 2026 (cache v20) after Cliff's yes ("Yes, merge it", relayed by the main build session) | Strum picture session, 30 Nov to 1 Dec 2026 | [#29](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/29) | Yes: deploy-preview-29 at 375 px. Every drawn frame of all 6 patterns (5106, 0 wrong; the row fails with the drawing broken on purpose); all 6 patterns live at 60 bpm with every crossing seen, and the play-along and metronome small pictures, 0 wrong; Step rests in the air; timing 115 of 115 strums; click test every control works. Evidence: shared notes folder, `TV-evidence.md`, `TV-frames-r3.json`, `TV-shots-final/` | Outside check: round 1 (US$0.53) GPT 4, Grok 2 blocking (depth lifting inside the strings, caption colour, picks not level, Step trail, test coverage): fixed. Round 2 (US$0.56) GPT 2, Grok 2 (red pick between ordinary strums and at a Step's rest, caption vs pick, live coverage): fixed. Round 3 (US$0.51) Grok pass; GPT 2 (side pick moving off the dots while red, count row lighting the next step early): fixed and tested after the round, not re-checked; Cliff said merge. Total US$1.60. Files: `js/strumvis.js` (draw(): view from above + side view; depth(), soloDepth(), crossings()), note text in `js/strum.js`; click test rows in section 4 |
 | CT | Done, merged 29 Nov 2026 and live (merge commit 1218c08, cache v15) on Cliff's yes (29 Nov 2026: "Merge now (B)") after 2 of 3 outside check rounds; round 3 runs on the merged code after midnight because the US$5 daily cap was reached. Follow-up [#21](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/21) (merge commit 07191a8): the after-deploy wait compares index.html up to </body>, since Netlify adds its PostHog snippet there. A failed "Click test (local copy)" now blocks a merge on `main` (Cliff, 29 Nov 2026: branch protection, required check, admins not enforced so tracker pushes still work) | Click test session, 29 Nov 2026 | [#20](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/20) | Run by hand from the Mac (the automatic runs start once this is on `main`, and are recorded here after the merge). Its first full run, every row clicked (757 rows, 19 screens), found a live bug: Play and Star broke on the 11 songs with an apostrophe; fixed in the same pull request (see F7). On the branch with the fix: local copy 757 rows all pass (342 s); Netlify preview of #20 757 rows all pass, error log empty (352 s). app.leanguitarist.com before the merge: 757 rows, fails on exactly the 22 apostrophe rows, everything else passes. Fails when a control is broken: a dead Star button, a Metronome button that throws, a dead play-along Speed slider each failed on exactly their rows. Automatic runs: first preview run on #21 passed and posted "Every control works on the preview" ([run 46216364362](https://github.com/Adzup-Aus/leanguitarist-toolkit/actions/runs/46216364362)); first after-deploy run on app.leanguitarist.com after #21: 184 rows, 19 screens, every control works ([run 46216994750](https://github.com/Adzup-Aus/leanguitarist-toolkit/actions/runs/46216994750)); the after-deploy run for #20 itself failed only on the index.html wait, fixed by #21. Checked by hand on the live app: "Knockin' on Heaven's Door" plays and stars, no errors. The 6am run did not start on 30 Nov 2026 (GitHub skips or delays scheduled runs, often the first ones after a schedule is added); the same live job, started by hand that morning, passed: 211 rows, 19 screens, every control works ([run 46327290599](https://github.com/Adzup-Aus/leanguitarist-toolkit/actions/runs/46327290599)). The Adzup desk reads only the scheduled run, so a missing one shows there as an item. Round 3 of the outside check (30 Nov 2026, on #20's own diff) asked for Cliff: fixed in the follow-up pull request, a tick box or round option no longer passes on its own tick alone, and a preview run cancelled by a newer one no longer posts a failure; already fixed elsewhere, the index.html wait (#21) and the signed-in screens (pretend buyer, on the sign-in gate's pull request #9); put to Cliff, the after-deploy run starting on a push rather than on Netlify's deploy (a rollback in Netlify is not checked until 6am), the sampled lists on the preview and live app, and the live service worker tab, whose requests the guard cannot see (the app's service worker only reads). Pending: the first 6am run that GitHub actually starts | The automatic click test the live test gate asks for (adzup-framework `Framework/App_Build/Live_Test_Gate.md`, 27 Nov 2026). `tests/click/click-test.mjs`, run by the GitHub workflow "App click test" (`.github/workflows/click-test.yml`): a local copy on every pull request; the Netlify preview once Netlify reports it ready ("Click test (Netlify preview)" on the pull request; starts working once this is on `main`); app.leanguitarist.com straight after every deploy of `main` (it first waits until the live app serves the merged files, up to 15 minutes); every morning at 6am Brisbane, read by the Adzup desk. Signed out at phone size, it walks every screen reachable from the bottom bar, the Tools list and the sheets, uses each control on a freshly loaded app, and fails on a script error, an error in the app's own error log, a broken file, or a control that does nothing. On the local copy (every pull request) every row of every list is clicked (757 rows: 105 songs, 21 days); on the Netlify preview and the live app each long list is tried at its first, middle and last row (about 190 rows), because the test loads the address once per control and Netlify refuses a browser that loads it hundreds of times in a few minutes (seen on 29 Nov 2026 as HTTP 403 after several full runs); a refused load is retried up to 3 times and counted. A run also fails if fewer than 19 screens are reached. Read only: every write to any address is held back inside the browser (the sign-in email and code check get a made-up answer), service workers are blocked during the clicks, outside links are checked, not opened. Not covered: the signed-in screens (codes and syncing), a real microphone, real sound on a phone |
