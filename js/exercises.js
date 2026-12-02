@@ -28,6 +28,7 @@ const LGExercises=(()=>{
   const saving={};   /* "user|lesson:exercise" -> promise chain, one save at a time per box and player */
   const changed={};  /* "user|lesson:exercise" -> when this device last changed the box, or its save was
                         confirmed (not stored): a read that started before then does not overwrite it */
+  const readGen={};  /* user -> number of the latest read started for that player */
   const failed={};   /* "user|lesson:exercise" -> a save that did not reach the account */
 
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
@@ -57,13 +58,14 @@ const LGExercises=(()=>{
     /* one read at a time per player: a read still running for another player is not reused */
     if(loading && loadingFor===u) return loading;
     if(!force && lastLoadFor===u && Date.now()-lastLoad<15000) return Promise.resolve(rows);
-    const started=Date.now();
+    const started=Date.now(), gen=(readGen[u]=(readGen[u]||0)+1);
     const run=(async()=>{
       cost("exercises: read ticks");
       try{
         const {data,error}=await sb.from("exercise_progress").select("lesson_id,exercise,done_at");
         if(error) throw error;
-        if(uid()!==u) return rows;
+        /* only the latest read for the signed-in player counts (A to B and back to A: A's first read is old) */
+        if(uid()!==u || readGen[u]!==gen) return rows;
         lastLoad=Date.now(); lastLoadFor=u;
         const got={};
         (data||[]).forEach(r=>{ got[key(r.lesson_id,r.exercise)]={done_at:r.done_at||null}; });
@@ -97,7 +99,7 @@ const LGExercises=(()=>{
       const rec={user_id:u, lesson_id:Number(lesson), exercise:String(ex), done_at:snap.done_at||null, updated_at:new Date().toISOString()};
       const {error}=await sb.from("exercise_progress").upsert(rec,{onConflict:"user_id,lesson_id,exercise"});
       if(error) throw error;
-      if(uid()!==u) return false;
+      if(uid()!==u){ settleFor(u,k,snap); return false; }
       changed[u+"|"+k]=Date.now(); /* confirmed now: a read that began before this keeps this value */
       delete failed[u+"|"+k]; failNote();
       const now=rows[k]||{};
@@ -115,6 +117,16 @@ const LGExercises=(()=>{
       }
       return false;
     }
+  }
+
+  /* a save confirmed after its player signed out: mark it saved in that player's stored copy, if the copy
+     still holds exactly that change, so it is not sent again over a newer change made on another device */
+  function settleFor(u,k,snap){
+    try{
+      const all=JSON.parse(localStorage.getItem(storeKey(u))); if(!all||typeof all!=="object") return;
+      const r=all[k]; if(!r||!r.dirty||r.done_at!==snap.done_at) return;
+      all[k]={done_at:snap.done_at||null}; localStorage.setItem(storeKey(u),JSON.stringify(all));
+    }catch(_){}
   }
 
   function toggle(lesson,ex){
@@ -153,7 +165,7 @@ const LGExercises=(()=>{
   /* The lesson screen: one tick box for each exercise in the range. */
   function section(l){
     if(!open(l) || !expand(l.exercises).length) return "";
-    load();
+    load(true); /* opening a lesson reads the ticks again (a read already running is shared) */
     return '<div class="card fe-card" id="feBox" data-l="'+Number(l.id)+'">'+boxHtml(l)+'</div>';
   }
   function drawBox(l){

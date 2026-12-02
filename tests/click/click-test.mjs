@@ -1267,6 +1267,33 @@ try {
     const g = gets; getGate = null; open(); await p1; await sleep(400); p.off('request', count);
     row(g >= 2, "Exercise ticks: on a shared phone the next player's ticks are read for them, not taken from the first player's read", `${g} reads sent`);
     await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user', email: 'click-test@example.com' }; await LGClub.refresh(); await LGExercises.load(true); flOpen(9202); }); await sleep(500); }
+  // a shared phone, A to B and back to A: A's first, older read does not replace A's newer one
+  { let open; getGate = new Promise(res => { open = res; });
+    const p1 = p.evaluate(() => LGExercises.load(true)); await sleep(200);      // A's first read, held (11 and 13 ticked)
+    ex.find(x => x.exercise === '13').done_at = null;                            // 13 un-ticked on another device
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user-4', email: 'click-test4@example.com' }; LGExercises.load(true); }); await sleep(200);
+    getGate = null;
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user', email: 'click-test@example.com' }; await LGExercises.load(true); flOpen(9202); }); await sleep(500);
+    open(); await p1; await sleep(500);                                           // the old read lands last
+    const b5 = await boxes();
+    row(!b5.find(b => b.x === '13').on, "Exercise ticks: on a shared phone (player A, then B, then A) A's older read does not bring back an un-ticked box", 'ticked: ' + on2(b5));
+    ex.find(x => x.exercise === '13').done_at = new Date().toISOString(); await p.evaluate(() => LGExercises.load(true)); await sleep(300); }
+  // a save confirmed after its player has switched: it is marked saved in that player's copy on this phone
+  { let open; postGate = new Promise(res => { open = res; }); postAnswer = 'ok';
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(200);
+    await p.evaluate(() => { sbUser = { id: 'click-test-fe-user-4', email: 'click-test4@example.com' }; LGExercises.load(true); }); await sleep(200);
+    open(); await sleep(600);
+    const st = await p.evaluate(() => { try { return (JSON.parse(localStorage.getItem('lg_ex_prog:click-test-fe-user')) || {})['9202:12'] || null; } catch (_) { return null; } });
+    row(st && st.done_at && !st.dirty, "Exercise ticks: a save confirmed after its player switched is marked saved in that player's copy, so it is not sent again later", JSON.stringify(st));
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user', email: 'click-test@example.com' }; await LGExercises.load(true); flOpen(9202); }); await sleep(500);
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(400); }
+  // coming back to the Lessons list reads the ticks again, even within 15 seconds of the last read
+  { await p.evaluate(() => LGExercises.load(true)); await sleep(200);
+    ex.find(x => x.exercise === '13').done_at = null;                            // changed on another device
+    await p.evaluate(() => switchTab('lessons')); await sleep(800);
+    const t6 = await txt('#flList');
+    row(/1 of 3 exercises/.test(t6), 'Exercise ticks: opening the Lessons list again shows a change made on another device straight away', (t6.match(/Tick test lesson two[^]*?exercises/) || [''])[0]);
+    ex.find(x => x.exercise === '13').done_at = new Date().toISOString(); await p.evaluate(async () => { await LGExercises.load(true); flOpen(9202); }); await sleep(500); }
   // a shared phone: a late refusal for the first player does not wipe the next player's tick
   { let open; postGate = new Promise(res => { open = res; }); postAnswer = 'refuse';
     await p.tap('#feBox .fe-ex[data-x="11"]'); await sleep(200);

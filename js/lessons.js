@@ -339,7 +339,7 @@ const LGLessons=(()=>{
   function shown(tab){
     if(tab==="lesson"){ if(openId==null){ switchTab("lessons"); return; } renderLesson(openId); return; }
     stopPlayer();
-    if(tab==="lessons"){ renderList(); load(); loadProg(); if(typeof LGExercises!=="undefined") LGExercises.load(); }
+    if(tab==="lessons"){ renderList(); load(); loadProg(); if(typeof LGExercises!=="undefined") LGExercises.load(true); }
   }
   /* Signed in or out, or the club changed: the list, the lesson and Home show it. */
   let seenUser=null, seenMember=null;
