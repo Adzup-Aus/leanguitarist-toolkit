@@ -28,7 +28,7 @@ const LGLadder=(()=>{
      Every change reads the stored copy afresh and changes only its own exercise, so two open tabs never
      erase each other's unsent results. A clean run is always sent (the database decides whether it raises
      the best), and each part of a save is marked sent as soon as it lands, so nothing is sent twice. */
-  let loading=null, loadingFor="", lastLoad=0, lastLoadFor="", mem={}, memFor="";
+  let loading=null, loadingFor="", lastLoad=0, lastLoadFor="", mem={}, memFor="", memOnly=false;
   const saving={}, changed={}, readGen={}, failed={};
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
@@ -45,10 +45,11 @@ const LGLadder=(()=>{
   function storeKey(u){ return "lg_ladder:"+u; }
   function all(u){
     if(!u) return {};
+    if(memOnly && memFor===u) return mem;   /* storage refused a write (full, or private mode): this page's copy is the one that counts */
     try{ const r=JSON.parse(localStorage.getItem(storeKey(u))); return r&&typeof r==="object"?r:{}; }
     catch(_){ if(memFor!==u){ mem={}; memFor=u; } return mem; }   /* no storage (private mode): this page only */
   }
-  function put(u,o){ if(!u) return; try{ localStorage.setItem(storeKey(u),JSON.stringify(o)); }catch(_){ mem=o; memFor=u; } }
+  function put(u,o){ if(!u) return; if(memOnly && memFor===u){ mem=o; } try{ localStorage.setItem(storeKey(u),JSON.stringify(o)); if(memOnly && memFor===u) memOnly=false; }catch(_){ mem=o; memFor=u; memOnly=true; } }
   const dirty=r=>!!r && (r.pend!=null || !!r.reset);
   /* change one exercise's entry in the stored copy, read afresh */
   function edit(u,k,fn){
@@ -124,7 +125,8 @@ const LGLadder=(()=>{
         if(r.error) throw r.error;
         r=await sb.from("exercise_progress").update({best_bpm:val, best_at:t, updated_at:t}).eq("user_id",u).eq("lesson_id",L).eq("exercise",X).or("best_bpm.is.null,best_bpm.lt."+val);
         if(r.error) throw r.error;
-        edit(u,k,o=>{ if(o.pend!=null && Number(o.pend)<=val){ delete o.pend; o.best=o.best==null?val:Math.max(Number(o.best),val); } return o; });
+        /* only the run this save sent is marked sent: a run recorded since (after a reset, say) stays to be sent */
+        edit(u,k,o=>{ if(o.pid===snap.pid){ delete o.pend; delete o.pid; o.best=o.best==null?val:Math.max(Number(o.best),val); } return o; });
       }
       /* 3. read back the account's best, to show it */
       if(uid()===u){
@@ -145,7 +147,7 @@ const LGLadder=(()=>{
   /* a clean run: always kept and sent, whatever this device last read */
   function recordClean(lesson,ex,bpm){
     const u=uid(); if(!u) return; const k=key(lesson,ex);
-    edit(u,k,r=>{ r.pend=r.pend==null?bpm:Math.max(Number(r.pend),bpm); return r; });
+    edit(u,k,r=>{ if(r.pend==null || bpm>Number(r.pend)){ r.pend=bpm; r.pid=Date.now().toString(36)+Math.random().toString(36).slice(2,7); } return r; });
     changed[u+"|"+k]=Date.now(); save(lesson,ex);
   }
   /* a reset: cancels clean runs not yet sent, and is kept until it is sent */
@@ -154,7 +156,7 @@ const LGLadder=(()=>{
     edit(u,k,()=>({best:null, reset:Date.now()}));
     changed[u+"|"+k]=Date.now(); save(lesson,ex);
   }
-  function anyFailed(){ const u=uid(); if(!u) return false; const o=all(u); return Object.keys(failed).some(q=>q.startsWith(u+"|") && dirty(o[q.slice(u.length+1)])); }
+  function anyFailed(){ const u=uid(); if(!u) return false; const o=all(u); if(memOnly && memFor===u && Object.keys(o).some(k=>dirty(o[k]))) return true; return Object.keys(failed).some(q=>q.startsWith(u+"|") && dirty(o[q.slice(u.length+1)])); }
   /* another tab changed this player's tempos: show them */
   window.addEventListener("storage",e=>{ if(e.key && e.key===storeKey(uid())) redraw(); });
 

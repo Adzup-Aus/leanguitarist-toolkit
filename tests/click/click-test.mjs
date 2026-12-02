@@ -1655,6 +1655,29 @@ try {
     await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1500);
     const a11 = ex.find(x => x.exercise === '11').best_bpm, a12 = ex.find(x => x.exercise === '12').best_bpm;
     row(kept && kept.pend === 55 && a11 === 65 && a12 === 55, "Tempo ladder: two tabs: this tab's save does not erase another tab's unsent result; both reach the account", `other tab's entry after this tab saved ${JSON.stringify(kept)}, account 11: ${a11}, 12: ${a12}`); }
+  // a save of 60 still on its way, then Reset and a Clean at 40: the 40 is kept and reaches the account
+  { const r = ex.find(x => x.exercise === '11'); r.best_bpm = null; r.best_at = null;
+    await p.evaluate(async () => { localStorage.removeItem('lg_ladder:click-test-fm-user'); await LGLadder.load(true); fmOpen(9301, '11'); }); await sleep(400);
+    let open; holdPatch = new Promise(res => { open = res; });
+    await p.evaluate(() => { const e = document.getElementById('mSlider'); e.value = 60; e.dispatchEvent(new Event('input')); }); await sleep(100);
+    await p.tap('#fmClean'); await sleep(300);                                    // the 60 is on its way, held
+    await p.tap('#fmReset'); await sleep(100); await p.tap('#fmReset'); await sleep(100);
+    await p.tap('#fmClean'); await sleep(200);                                    // a new clean run at 40
+    open(); await sleep(2000);
+    row(r.best_bpm === 40 && /best 40/.test(await txt('#fmBest')), 'Tempo ladder: a save still on its way, then Reset and a Clean at 40: the 40 is kept and reaches the account', `account ${r.best_bpm}, strip "${await txt('#fmBest')}"`);
+    await p.evaluate(() => closeMetronome()); await sleep(200); }
+  // the phone's storage is full: the result is still sent, and the card says it is not saved yet until it is
+  { const r = ex.find(x => x.exercise === '12'); r.best_bpm = null; r.best_at = null;
+    const offH4 = rr => rr.request().method() === 'GET' ? rr.fallback() : rr.abort('internetdisconnected');
+    await p.route(/\/rest\/v1\/exercise_progress/, offH4);
+    await p.evaluate(() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (/^lg_ladder:/.test(k)) throw new DOMException('full', 'QuotaExceededError'); return window.__setItem.call(this, k, v); }; });
+    await p.evaluate(() => fmOpen(9301, '12')); await sleep(300); await p.tap('#fmClean'); await sleep(500);
+    await p.evaluate(() => closeMetronome()); await sleep(300);
+    const note = await p.evaluate(() => { const n = document.getElementById('fmFail'); return n && n.style.display !== 'none' ? n.innerText : ''; });
+    await p.unroute(/\/rest\/v1\/exercise_progress/, offH4);
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1500);
+    await p.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
+    row(/not saved/.test(note) && r.best_bpm === 40, "Tempo ladder: with the phone's storage full, a clean run still reaches the account, and the card says it is not saved until then", `note "${note.slice(0, 60)}", account ${r.best_bpm}`); }
   // a lesson with no target tempo shows no ladder
   await p.evaluate(() => flOpen(9302)); await sleep(600);
   row(!(await p.$('#fmBox')) && !!(await p.$('#feBox')), 'Tempo ladder: a lesson with no target tempo shows no ladder (its exercise boxes still show)', `ladder ${!!(await p.$('#fmBox'))}`);
