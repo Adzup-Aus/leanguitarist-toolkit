@@ -59,7 +59,7 @@ await p.evaluate(() => switchTab('lessons')); await sleep(800);
 const nst = await p.$$eval('#t-lessons .fp-stage', e => e.length);
 await p.evaluate(() => { document.querySelector('#t-lessons .fp-stages').open = true; });
 r = await openAndGetPdf('#t-lessons .fp-stage');
-row(nst === 7 && r.status === 200 && /pdf/.test(r.type) && r.path === 'stages/stage-1.pdf', 'Member: 7 stage sheets listed, Stage 1 opens the real PDF', `${nst} stages; ${JSON.stringify(r)}`);
+row(nst === 8 && r.status === 200 && /pdf/.test(r.type) && r.path === 'stages/stage-1.pdf', 'Member: 8 stage sheets listed, Stage 1 opens the real PDF', `${nst} stages; ${JSON.stringify(r)}`);
 // every mapped lesson: tap and read the tool's state
 const res = await p.evaluate(async (L) => {
   const DRAW = ['G','C','D','Em','Am','E','A','Dm','F','G7','C7','D7','E7','A7','B7','Am7','Em7','Dm7','Cmaj7','Amaj7','Fmaj7','Cadd9','Asus2','Asus4','Dsus2','Dsus4','Bm'];

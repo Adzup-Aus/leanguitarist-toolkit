@@ -18,7 +18,7 @@ const FP_STAGES=[            /* the club stages by exercise number (course map, 
   {n:5, from:154, to:193, check:"G, Em, C and D in time"},
   {n:6, from:194, to:209, check:"Power chords with muting"},
   {n:7, from:210, to:234, check:"Two-octave G major scale"},
-  {n:8, from:235, to:259, check:""}
+  {n:8, from:235, to:259, check:"The E minor pentatonic scale and the two-octave G arpeggio (exercise 259), up and down in eighth notes, clean and in time"} /* Cliff, 2 Dec 2026 */
 ];
 
 /* ---------- what a lesson's button does (pure: no page) ---------- */

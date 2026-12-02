@@ -1052,7 +1052,7 @@ try {
   row(/\/storage\/v1\/object\/sign\/printables\/g4-s1\/p17\.pdf\?token=/.test(href) && (await tab()) === 't-lesson', 'Printables: a member opens the lesson\'s pages through a signed link in the new tab (the lesson stays open)', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
   await p.evaluate(() => switchTab('lessons')); await sleep(300);
   t = await txt('#t-lessons .fp-stages');
-  row(/Stage practice sheets/.test(t) && (await p.$$('#t-lessons .fp-stage')).length === 7, 'Printables: a member sees the stage practice sheets (stage 8 waits for its checkpoint)', (await p.$$('#t-lessons .fp-stage')).length + ' stages');
+  row(/Stage practice sheets/.test(t) && (await p.$$('#t-lessons .fp-stage')).length === 8, 'Printables: a member sees the 8 stage practice sheets', (await p.$$('#t-lessons .fp-stage')).length + ' stages');
   await p.evaluate(() => { document.querySelector('#t-lessons .fp-stages').open = true; }); await p.tap('#t-lessons .fp-stage'); await sleep(500);
   href = await lastTab();
   row(/\/object\/sign\/printables\/stages\/stage-1\.pdf\?token=/.test(href), 'Printables: a member opens a stage sheet through a signed link', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
