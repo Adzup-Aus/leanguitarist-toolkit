@@ -63,3 +63,11 @@ means deleting it and making it again with the same name).
 | Job switched off, then on | Off: the link answers 404 with no session; on again: 302 |
 | `to` = http://localhost:8080 or http://127.0.0.1:8080 | 404 |
 | Error log | Only PostHog's own config 404 and flags 401 (analytics, already there before this change) |
+
+## Outside check
+
+Round 1 (#38-TL-r1-b4802aa, US$0.27): GPT-6.2 blocking on 2 (localhost targets; key change and switch-off not
+tested), Grok on 1 (the hash command printed "<hash>  -"); all fixed and tested. Round 2 (#38-TL-r2-f2c344d,
+US$0.17): Grok passed; GPT-6.2 on 1 (an empty `to` opened the live app), fixed in the job and the helper.
+Round 3 (#38-TL-r3-32ac6cd, US$0.18): Grok passed; GPT-6.2 on 1 (the helper treated an empty argument as
+none), fixed and tested after the round in f38e423, not re-checked because the 3 rounds are used. Total US$0.62.
