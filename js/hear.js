@@ -152,7 +152,7 @@
       if(f.onset) out.push({type:"strum",t:f.t});
       if(!f.chroma){ run=0; return out; }
       const scores=T.map(t=>similar(f.chroma,t)), b=scores[0]>=scores[1]?0:1;
-      if(scores[b]<MIN||scores[b]-scores[1-b]<MARGIN) return out;
+      if(scores[b]<MIN||scores[b]-scores[1-b]<MARGIN){ run=0; return out; }
       if(b===current) lastClear=f.t;
       if(b===cand) run++; else { cand=b; run=1; }
       if(run>=HOLD && b!==current){
@@ -248,12 +248,16 @@
       const out=[];
       if(done) return out;
       lastT=f.t; if(f.onset) lastOn=f.t;
-      if(started && !pending && !f.onset){
-        /* a quiet thud and then 1.5 s with no pick: the thud was this string, muted */
+      if(!pending && !f.onset){
+        /* thuds and then 1.5 s with no pick: each thud was the next string, muted. Before any
+           string has rung it takes 2 thuds, so one word or knock while getting ready is not a string */
         const th=faint.length?faint[faint.length-1]:null;
-        if(th!=null && f.t-th>1.5){ faint=[]; const st=strings[next]; results[st.s]={result:"muted"}; out.push({type:"string",string:st.s,result:"muted",detail:{thud:true}}); next++; if(next>=strings.length){ done=true; out.push({type:"done",results}); return out; } }
+        if(th!=null && f.t-th>1.5 && (started||faint.length>=2)){
+          const k=Math.min(faint.length,strings.length-next); faint=[]; started=true;
+          for(let j=0;j<k;j++){ const st=strings[next]; results[st.s]={result:"muted"}; out.push({type:"string",string:st.s,result:"muted",detail:{thud:true}}); next++; }
+          if(next>=strings.length){ done=true; out.push({type:"done",results}); return out; } }
         /* 6 s with nothing picked: the strings left were not heard, and the check ends */
-        else if(f.t-lastOn>6){ for(let j=next;j<strings.length;j++){ results[strings[j].s]={result:"skipped"}; out.push({type:"string",string:strings[j].s,result:"skipped"}); } next=strings.length; done=true; out.push({type:"done",results}); return out; }
+        else if(started && f.t-lastOn>6){ for(let j=next;j<strings.length;j++){ results[strings[j].s]={result:"skipped"}; out.push({type:"string",string:strings[j].s,result:"skipped"}); } next=strings.length; done=true; out.push({type:"done",results}); return out; }
       }
       if(f.onset){
         /* a weaker onset soon after a pick is part of it */

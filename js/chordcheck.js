@@ -12,7 +12,7 @@ const CC_KEY="lg_cc_chord", CC_MAIN=["G","C","D","Em"];
 const CC_FINGERS=["","index finger","middle finger","ring finger","little finger"];
 const cc={chord:(function(){ const c=LS.get(CC_KEY,"G"); return typeof c==="string"&&c.length<8?c:"G"; })(),
   phase:"ready", /* ready, listen, done, nomic */
-  lis:null, chk:null, res:{}, doneAt:0, starting:false, startedAt:0, lvl:-90, lastPick:0};
+  lis:null, chk:null, res:{}, doneAt:0, starting:false, startedAt:0, lvl:-90, lastPick:0, gen:0};
 const $cc=id=>document.getElementById(id);
 
 function ccShape(){ return typeof chordShape==="function"?chordShape(cc.chord):null; }
@@ -32,14 +32,18 @@ async function ccStart(){
   if(typeof LGMic==="undefined"||typeof LGHear==="undefined"){ cc.phase="nomic"; ccRender(); return; }
   if(typeof seqStop==="function") seqStop();
   ensureAudio();
-  cc.starting=true; let ok=false;
-  try{ ok=await LGMic.ask({title:"Let the app hear each string",text:"The chord check listens as you pick each string of the chord, and tells you which strings ring and which are muted."}); }
-  finally{ cc.starting=false; }
-  if(!ok){ cc.phase="nomic"; ccRender(); return; }
-  if(!$cc("t-check")||!$cc("t-check").classList.contains("active")) return;
-  try{ cc.lis=await LGHear.listen(ccFrame,{onEnd:()=>{ cc.lis=null; ccLogTime(); if(cc.phase!=="done") cc.phase="ready"; ccRender(); }}); }
-  catch(e){ cc.lis=null; if(window.LGOps&&LGOps.logError) try{LGOps.logError("chord check: microphone",e)}catch(_){} cc.phase="nomic"; ccRender(); return; }
-  if(!$cc("t-check").classList.contains("active")){ ccStop(true); return; }
+  cc.starting=true; const my=++cc.gen; let ok=false, lis=null;
+  try{
+    ok=await LGMic.ask({title:"Let the app hear each string",text:"The chord check listens as you pick each string of the chord, and tells you which strings ring and which are muted."});
+    if(my!==cc.gen) return;
+    if(!ok){ cc.phase="nomic"; ccRender(); return; }
+    if(!$cc("t-check")||!$cc("t-check").classList.contains("active")) return;
+    try{ lis=await LGHear.listen(ccFrame,{onEnd:()=>{ if(cc.lis!==lis) return; cc.lis=null; ccLogTime(); if(cc.phase!=="done") cc.phase="ready"; ccRender(); }}); }
+    catch(e){ if(window.LGOps&&LGOps.logError) try{LGOps.logError("chord check: microphone",e)}catch(_){} if(my===cc.gen){ cc.phase="nomic"; ccRender(); } return; }
+    /* stopped, or the tab left, while the microphone was opening: close it */
+    if(my!==cc.gen||!$cc("t-check").classList.contains("active")){ try{ lis.stop(); }catch(_){} return; }
+    cc.lis=lis;
+  } finally { if(my===cc.gen) cc.starting=false; }
   if(typeof notePractised==="function") notePractised();
   cc.startedAt=Date.now(); ccArm(); cc.phase="listen"; ccRender();
 }
@@ -48,6 +52,7 @@ function ccArm(){
   cc.chk=LGHear.stringCheck({frets:sh.frets,binHz:cc.lis.ear.binHz}); cc.res={};
 }
 function ccStop(quiet){
+  cc.gen++; cc.starting=false;
   if(cc.lis){ try{ cc.lis.stop(); }catch(_){} cc.lis=null; }
   ccLogTime(); cc.chk=null; cc.recent=[];
   if(cc.phase==="listen"||cc.phase==="done"){ cc.phase="ready"; cc.res={}; }
