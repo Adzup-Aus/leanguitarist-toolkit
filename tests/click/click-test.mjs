@@ -1155,6 +1155,104 @@ try {
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 7. Practise this and the printables (FP) ----------
+// A signed-in player in the page, with 8 test lessons covering each practice tool. The reads of the lessons and the
+// access row are answered here, and so is storage's signed-link request: a member gets a link, anyone else the refusal
+// storage gives when its policy says no. The new tab a printable opens in is stood in for, so nothing leaves the page.
+try {
+  const p = page;
+  await fresh(p);
+  const base = { shelf: 'course', level: 1, skill: 'picking', seconds: 60, summary: null, chords: null, app_tools: [], free: false, book_pages: null, printable_path: null, practice_setting: null, practice_bpm: null };
+  const L = [
+    { ...base, id: 9201, position: 1, title: 'FP metronome lesson', exercises: '1', practice_tool: 'metronome', practice_bpm: 55, book_pages: 'S1 p7', printable_path: 'g4-s1/p7.pdf', free: true },
+    { ...base, id: 9202, position: 2, title: 'FP chord lesson', exercises: '6 to 10', practice_tool: 'chords', practice_setting: 'C, Am' },
+    { ...base, id: 9203, position: 3, title: 'FP drill lesson', exercises: '24 to 26', practice_tool: 'drill', practice_setting: 'G, C, D' },
+    { ...base, id: 9204, position: 4, title: 'FP strum lesson', exercises: '53 to 60', practice_tool: 'strums', practice_setting: 'Basic' },
+    { ...base, id: 9205, position: 5, title: 'FP tuner lesson', exercises: 'tuning', practice_tool: 'tuner' },
+    { ...base, id: 9206, position: 6, title: 'FP lesson with no tool', exercises: '1b' },
+    { ...base, id: 9207, position: 7, title: 'FP reading lesson', exercises: '45 to 48', practice_tool: 'printable', book_pages: 'S1 p17', printable_path: 'g4-s1/p17.pdf' },
+    { ...base, id: 9208, position: 8, title: 'FP power chord lesson', exercises: '206 to 209', practice_tool: 'chords', practice_setting: 'E5, A5' },
+  ];
+  let member = false, signs = [];
+  const iso = ms => new Date(Date.now() + ms).toISOString();
+  await p.route(/\/rest\/v1\/lessons\?/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(L) }));
+  await p.route(/\/rest\/v1\/lesson_progress/, r => r.fulfill({ status: 200, contentType: 'application/json', body: /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '') ? 'null' : '[]' }));
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, reason: 'missing' }) }));
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  await p.route(/\/storage\/v1\/object\/sign\/printables\//, r => {
+    const path = decodeURIComponent(r.request().url().split('/object/sign/printables/')[1] || '').split('?')[0];
+    signs.push({ path, member });
+    const free = L.some(l => l.free && l.printable_path === path);
+    return (member || free) ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ signedURL: '/object/sign/printables/' + path + '?token=click-test' }) })
+      : r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' }) });
+  });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); });
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const tab = () => p.evaluate(() => (document.querySelector('.tab.active') || {}).id);
+  // the new tab a printable opens in: a stand-in that keeps the address it is sent to
+  await p.evaluate(() => { window.__fpTabs = []; window.open = () => { const w = { closed: false, document: { write() {}, close() {} }, location: {}, close() { w.closed = true; } }; window.__fpTabs.push(w); return w; }; });
+  const lastTab = () => p.evaluate(() => { const w = window.__fpTabs[window.__fpTabs.length - 1]; return w ? (w.location.href || '') : ''; });
+  const go = async id => { await p.evaluate(i => flOpen(i), id); await sleep(500); };
+
+  member = true; await signIn();
+  await go(9201);
+  let t = await txt('#t-lesson .fp-box');
+  row(/Practise this/.test(t) && /Metronome at 55 bpm/.test(t) && /Book pages \(S1 p7\)/.test(t), 'Practise this: a lesson shows its button, what it opens and its book pages', t.slice(0, 90));
+  await p.evaluate(() => { openMetronome(120); closeMetronome(); }); // start from another tempo, so an unchanged one cannot pass
+  await p.tap('#fpGo'); await sleep(250);
+  let m = await p.evaluate(() => ({ shown: document.getElementById('metroModal').classList.contains('show'), bpm: LGMetronome.state.bpm }));
+  row(m.shown && m.bpm === 55, 'Practise this: the metronome opens at the lesson\'s tempo', `shown ${m.shown}, ${m.bpm} bpm`);
+  await p.evaluate(() => closeMetronome());
+  await go(9202); await p.tap('#fpGo'); await sleep(250);
+  const ch = await p.evaluate(() => { const e = document.getElementById('chordDetail'); return e && e.classList.contains('show') ? e.dataset.chord : ''; });
+  row(ch === 'C', 'Practise this: a chord lesson opens the chord library at its chord', 'showing ' + (ch || 'nothing'));
+  await p.evaluate(() => closeChordDetail());
+  await go(9203); await p.tap('#fpGo'); await sleep(300);
+  const dp = await p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, pair: typeof dr !== 'undefined' ? dr.pair : '' }));
+  row(dp.tab === 't-drill' && dp.pair === 'G-C', 'Practise this: a chord-change lesson opens the chord drill on its pair', `${dp.tab}, pair ${dp.pair}`);
+  await go(9204); await p.tap('#fpGo'); await sleep(400);
+  const sp = await p.evaluate(() => { const e = document.getElementById('pat-Basic'); if (!e) return { tab: (document.querySelector('.tab.active') || {}).id, lit: false, seen: false }; const r = e.getBoundingClientRect(); return { tab: (document.querySelector('.tab.active') || {}).id, lit: /2px/.test(e.style.boxShadow || ''), seen: r.bottom > 0 && r.top < innerHeight }; });
+  row(sp.tab === 't-strum' && sp.lit && sp.seen, 'Practise this: a rhythm lesson opens its strum pattern (The Basic, lit and in view)', JSON.stringify(sp));
+  await go(9205); await p.tap('#fpGo'); await sleep(300);
+  const tn = await p.evaluate(() => document.documentElement.classList.contains('tnlock'));
+  row(tn, 'Practise this: the tuning lesson opens the tuner', String(tn));
+  await p.evaluate(() => LGTuner.close()); await sleep(150);
+  await go(9206);
+  row(!(await p.$('#fpGo')), 'Practise this: a lesson with no practice tool shows no button', (await txt('#t-lesson')).slice(0, 60));
+  await go(9208); t = await txt('#t-lesson .fp-box');
+  await p.evaluate(() => { openMetronome(150); closeMetronome(); });
+  await p.tap('#fpGo'); await sleep(250);
+  m = await p.evaluate(() => ({ shown: document.getElementById('metroModal').classList.contains('show'), bpm: LGMetronome.state.bpm }));
+  await p.evaluate(() => closeMetronome());
+  row(/Metronome at 60 bpm/.test(t) && m.shown && m.bpm === 60, 'Practise this: power chords the library cannot draw open the metronome at 60 (from 150)', `${t.slice(0, 40)}; opened at ${m.bpm} bpm`);
+  await go(9207); t = await txt('#t-lesson .fp-box');
+  row(/Your practice sheet/.test(t) && !(await p.$('#fpPages')), 'Printables: a reading lesson\'s button opens its sheet', t.slice(0, 70));
+  await p.tap('#fpGo'); await sleep(500);
+  let href = await lastTab();
+  row(/\/storage\/v1\/object\/sign\/printables\/g4-s1\/p17\.pdf\?token=/.test(href) && (await tab()) === 't-lesson', 'Printables: a member opens the lesson\'s pages through a signed link in the new tab (the lesson stays open)', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
+  await p.evaluate(() => switchTab('lessons')); await sleep(300);
+  t = await txt('#t-lessons .fp-stages');
+  row(/Stage practice sheets/.test(t) && (await p.$$('#t-lessons .fp-stage')).length === 8, 'Printables: a member sees the 8 stage practice sheets', (await p.$$('#t-lessons .fp-stage')).length + ' stages');
+  await p.evaluate(() => { document.querySelector('#t-lessons .fp-stages').open = true; }); await p.tap('#t-lessons .fp-stage'); await sleep(500);
+  href = await lastTab();
+  row(/\/object\/sign\/printables\/stages\/stage-1\.pdf\?token=/.test(href), 'Printables: a member opens a stage sheet through a signed link', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
+
+  member = false; await signIn(); signs = [];
+  await p.evaluate(() => switchTab('lessons')); await sleep(300);
+  row(!(await p.$('#t-lessons .fp-stages')), 'Printables: a buyer outside the club sees no stage sheets', 'none shown');
+  await go(9207); t = await txt('#t-lesson .fp-box');
+  row(/opens in the Lean Guitarist Club/.test(t) && !(await p.$('#fpGo')), 'Printables: a buyer outside the club is told the sheet is a club printable, with no button to tap', t.slice(0, 90));
+  // and if the sheet were asked for anyway (an old screen, a crafted call), storage refuses it
+  await p.evaluate(() => fpOpenSheet(9207)); await sleep(600);
+  const after = await p.evaluate(() => ({ n: window.__fpTabs.length, last: window.__fpTabs[window.__fpTabs.length - 1] }));
+  row(signs.length === 1 && !signs[0].member && after.last && after.last.closed && !after.last.location.href, 'Printables: a buyer outside the club cannot open a club sheet (storage refuses the link)', `${signs.length} link asked for, refused; tab closed ${after.last && after.last.closed}`);
+  await go(9201); await p.tap('#fpPages'); await sleep(500);
+  href = await lastTab();
+  row(/\/object\/sign\/printables\/g4-s1\/p7\.pdf\?token=/.test(href), 'Printables: a buyer outside the club opens the free taster lesson\'s pages', href.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
+  await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  for (const re of [/\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/rpc\/lesson_play/, /\/rest\/v1\/access\?.*club_until/, /\/storage\/v1\/object\/sign\/printables\//]) await p.unroute(re);
+} catch (e) { row(false, 'Practise this and printables checks', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
