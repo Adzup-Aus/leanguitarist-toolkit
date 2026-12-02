@@ -10,7 +10,7 @@
 /* The club's join link. null until the club page or checkout is live (club sale
    session): the card then shows the price and "Opening soon" with nothing to tap.
    Turning it on is this one line, e.g. "https://offers.leanguitarist.com/club/". */
-const CLUB_JOIN_URL=null;
+const CLUB_JOIN_URL="https://leanguitarist.com/club-checkout";
 const CLUB_PRICE="$1 for 7 days, then $19 a month. Cancel any time. Included while your membership is active. Charged in US dollars.";
 const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the club page */
 
