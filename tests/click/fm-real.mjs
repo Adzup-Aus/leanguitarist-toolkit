@@ -135,6 +135,31 @@ if (!(before && before.done_at)) {
   const cA = await A.p.evaluate(() => (document.getElementById('fmBox') || {}).innerText || '');
   const r = await bestOf();
   row(r.best_bpm == null && new RegExp('Exercise ' + exN + '\\s*not started').test(cA), 'Device B: Reset best tempo (two taps) clears it; device A shows "not started"', `account ${r.best_bpm}, A "${(cA.match(new RegExp('Exercise ' + exN + '[^E]*')) || [''])[0].trim()}"`); }
+// A still shows a best, B resets, A plays clean at 40 without reading again: A's run is still sent and recorded
+{ await A.p.evaluate(async ([l, x]) => { await sb.from('exercise_progress').update({ best_bpm: 55, best_at: new Date().toISOString() }).eq('lesson_id', l).eq('exercise', x); await LGLadder.load(true); }, [les.id, exN]); await sleep(500);
+  await B.p.evaluate(async ([l, x]) => { await LGLadder.load(true); fmOpen(l, x); }, [les.id, exN]); await sleep(800);
+  await B.p.tap('#fmReset'); await sleep(100); await B.p.tap('#fmReset'); await sleep(1500); await B.p.evaluate(() => closeMetronome());
+  await A.p.evaluate(([l, x]) => fmOpen(l, x), [les.id, exN]); await A.p.tap('#fmClean'); await sleep(2000);
+  const r = await bestOf();
+  row(r.best_bpm === start, `Device A plays clean at ${start} after device B reset the exercise: the account records ${start}`, `account ${r.best_bpm}`);
+  await A.p.evaluate(() => closeMetronome()); }
+// a reset tapped offline on A, then B records 60, then A comes back online: the late reset does not clear B's 60
+{ await A.ctx.setOffline(true);
+  await A.p.evaluate(([l, x]) => fmOpen(l, x), [les.id, exN]); await sleep(300);
+  await A.p.tap('#fmReset'); await sleep(100); await A.p.tap('#fmReset'); await sleep(500); await A.p.evaluate(() => closeMetronome());
+  await sleep(1500);
+  await B.p.evaluate(async ([l, x]) => { await LGLadder.load(true); fmOpen(l, x); const e = document.getElementById('mSlider'); e.value = 60; e.dispatchEvent(new Event('input')); }, [les.id, exN]); await sleep(300);
+  await B.p.tap('#fmClean'); await sleep(2000); await B.p.evaluate(() => closeMetronome());
+  await A.ctx.setOffline(false); await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(3000);
+  const r = await bestOf();
+  row(r.best_bpm === 60, "Device A's reset, tapped offline before device B played clean at 60, arrives late and leaves B's 60", `account ${r.best_bpm}`); }
+// above the target by hand, then back to it: the cap is back
+{ await A.p.evaluate(([l, x]) => fmOpen(l, x), [les.id, exN]); await sleep(300);
+  await A.p.evaluate(t => { const e = document.getElementById('mSlider'); e.value = t + 1; e.dispatchEvent(new Event('input')); }, les.bpm); await sleep(200);
+  await A.p.evaluate(t => { const e = document.getElementById('mSlider'); e.value = t; e.dispatchEvent(new Event('input')); }, les.bpm); await sleep(200);
+  await A.p.tap('#fmClean'); await sleep(800);
+  const b = (await st()).bpm; await A.p.evaluate(() => closeMetronome());
+  row(b === les.bpm, `Device A: tempo set to ${les.bpm + 1} by hand and back to ${les.bpm}; Clean stays at ${les.bpm}`, `${b} bpm`); }
 // a lesson whose target is not 60
 { const o = withT.find(l => l.bpm !== 60);
   if (o) { await A.p.evaluate(id => flOpen(id), o.id); await sleep(900); await A.p.tap(`#fmBox .fm-go[data-x="${o.ex[0]}"]`); await sleep(400);
