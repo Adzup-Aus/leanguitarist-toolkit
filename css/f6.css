@@ -1,0 +1,67 @@
+/* F6: the 10-minute routine and the 1-minute chord-change drill. Uses the colours in css/app.css. */
+.f6-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.f6-row .btn{flex:1 1 140px;justify-content:center}
+.f6-wide{width:100%;justify-content:center;margin-top:8px}
+.f6-note{font-size:12.5px;color:var(--muted);line-height:1.5;margin:8px 2px 0}
+.f6-good{color:var(--green)}
+.f6-big{font-family:var(--serif);font-size:58px;line-height:1;font-variant-numeric:tabular-nums;text-align:center;margin:4px 0 6px}
+.f6-link{border:0;background:none;padding:0;color:var(--blue);font:inherit;text-decoration:underline;cursor:pointer}
+
+/* routine: before it starts */
+.f6-intro .k,.f6-head .k,.f6-result .k{color:var(--red);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.f6-intro h3{font-size:22px;margin:4px 0 8px}
+.f6-intro .btn{width:100%;justify-content:center;margin-top:4px}
+.f6-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;counter-reset:f6}
+.f6-list li{display:grid;grid-template-columns:26px 1fr auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--soft);counter-increment:f6}
+.f6-list li::before{content:counter(f6);grid-row:1 / span 2;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:#fff;border:1px solid var(--line)}
+.f6-list li b{font-size:14px}
+.f6-list li span{grid-column:2;font-size:12.5px;color:var(--muted)}
+.f6-list li em{grid-row:1 / span 2;grid-column:3;font-style:normal;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* routine: running */
+.f6-head{margin:2px 2px 8px}
+.f6-head h3{font-size:26px;margin-top:2px}
+.f6-stepbar{list-style:none;padding:0;margin:0 0 12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.f6-stepbar li{display:grid;justify-items:center;gap:3px;font-size:11px;color:var(--muted);text-align:center;line-height:1.2}
+.f6-stepbar span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:#fff;border:1px solid var(--line);color:var(--ink)}
+.f6-stepbar li.done span{background:var(--green);border-color:var(--green);color:#fff}
+.f6-stepbar li.now{color:var(--ink);font-weight:700}
+.f6-stepbar li.now span{background:var(--red);border-color:var(--red);color:#fff}
+.f6-body p{font-size:14px;line-height:1.55;color:#33302c;margin:0 0 10px}
+.f6-body>.btn{width:100%;justify-content:center}
+.f6-steps8{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:0 0 10px}
+.f6-steps8 span{text-align:center;padding:8px 0;border-radius:8px;font-weight:700;font-size:13px;background:var(--soft);border:1px solid var(--line)}
+.f6-steps8 .d{background:#fdeaea;color:var(--red);border-color:#f6cfcf}
+.f6-steps8 .u{background:#e8eefb;color:var(--blue);border-color:#cfdaf3}
+.f6-steps8 .x{background:#f1ede7;color:#6b6258}
+.f6-song{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.f6-song span{font-size:12.5px;color:var(--muted)}
+.f6-homecard{margin-bottom:12px}
+
+/* drill */
+.f6-pairs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.f6-pairs .chip:disabled,.f6-bestrow:disabled{opacity:.55}
+.f6-pairhead{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 10px}
+.f6-dia{display:grid;justify-items:center;width:96px}
+.f6-dia svg{width:100%;height:auto}
+.f6-dia b{font-size:15px;margin-top:-4px}
+.f6-arrow{font-size:22px;color:var(--muted)}
+.f6-best{display:grid;justify-items:center;margin-left:6px;min-width:64px}
+.f6-best b{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1}
+.f6-best span{font-size:11.5px;color:var(--muted)}
+.f6-run{text-align:center}
+.f6-hint{font-size:13.5px;color:var(--muted);margin:0 0 10px;min-height:2.6em}
+.f6-tap{width:100%;border:0;border-radius:18px;background:var(--blue);color:#fff;font:700 14px var(--sans);padding:16px 12px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.f6-tap span{display:block;font-family:var(--serif);font-weight:400;font-size:52px;line-height:1.05}
+.f6-tap:disabled{background:#9aa9c4}
+.f6-tap:not(:disabled):active{transform:scale(.985)}
+.f6-result{text-align:center}
+.f6-result p{font-size:14px;color:#33302c;margin:0 0 4px}
+.f6-graph b,.f6-bests>b{display:block;font-size:14px;margin-bottom:6px}
+.f6-empty{font-size:13px;color:var(--muted);margin:4px 0}
+.f6-bestrow{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 2px;font-size:13.5px;color:var(--ink);text-align:left}
+.f6-bestrow:last-of-type{border-bottom:0}
+.f6-bestrow.on span:first-child{color:var(--red);font-weight:700}
+.f6-bestrow span:last-child{color:var(--muted)}
+.f6-bestrow b{color:var(--ink)}
+.f6-tap:focus-visible,.f6-bestrow:focus-visible,.f6-link:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
