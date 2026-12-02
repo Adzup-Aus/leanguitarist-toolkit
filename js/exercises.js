@@ -24,9 +24,11 @@ const LGExercises=(()=>{
     return out;
   }
 
-  let rows={}, rowsFor="", loading=null, lastLoad=0;
+  let rows={}, rowsFor="", loading=null, loadingFor="", lastLoad=0, lastLoadFor="";
   const saving={};   /* "user|lesson:exercise" -> promise chain, one save at a time per box and player */
-  const changed={};  /* "user|lesson:exercise" -> when this device last changed the box (not stored) */
+  const changed={};  /* "user|lesson:exercise" -> when this device last changed the box, or its save was
+                        confirmed (not stored): a read that started before then does not overwrite it */
+  const failed={};   /* "user|lesson:exercise" -> a save that did not reach the account */
 
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
@@ -51,16 +53,18 @@ const LGExercises=(()=>{
   function load(force){
     readRows();
     if(!signedIn()) return Promise.resolve(rows);
-    if(loading) return loading;
-    if(!force && Date.now()-lastLoad<15000) return Promise.resolve(rows);
-    const u=uid(), started=Date.now();
-    loading=(async()=>{
+    const u=uid();
+    /* one read at a time per player: a read still running for another player is not reused */
+    if(loading && loadingFor===u) return loading;
+    if(!force && lastLoadFor===u && Date.now()-lastLoad<15000) return Promise.resolve(rows);
+    const started=Date.now();
+    const run=(async()=>{
       cost("exercises: read ticks");
       try{
         const {data,error}=await sb.from("exercise_progress").select("lesson_id,exercise,done_at");
         if(error) throw error;
         if(uid()!==u) return rows;
-        lastLoad=Date.now();
+        lastLoad=Date.now(); lastLoadFor=u;
         const got={};
         (data||[]).forEach(r=>{ got[key(r.lesson_id,r.exercise)]={done_at:r.done_at||null}; });
         /* this device's own change wins when it is not saved yet, or was made after this read started
@@ -71,8 +75,9 @@ const LGExercises=(()=>{
       }catch(e){ if(!missingTable(e)) err("exercises: read ticks",e); }
       return rows;
     })();
-    loading.finally(()=>{ loading=null; redraw(); });
-    return loading;
+    loading=run; loadingFor=u;
+    run.finally(()=>{ if(loading===run){ loading=null; loadingFor=""; } if(uid()===u) redraw(); });
+    return run;
   }
 
   function save(lesson,ex){
@@ -93,7 +98,8 @@ const LGExercises=(()=>{
       const {error}=await sb.from("exercise_progress").upsert(rec,{onConflict:"user_id,lesson_id,exercise"});
       if(error) throw error;
       if(uid()!==u) return false;
-      failNote(false);
+      changed[u+"|"+k]=Date.now(); /* confirmed now: a read that began before this keeps this value */
+      delete failed[u+"|"+k]; failNote();
       const now=rows[k]||{};
       if(now.done_at===snap.done_at){ rows[k]={done_at:snap.done_at||null}; keep(); }
       else setTimeout(()=>save(lesson,ex),0);
@@ -105,7 +111,7 @@ const LGExercises=(()=>{
       if(!missingTable(e)){
         /* no connection is not a fault: the note says so and the save goes when back online */
         if(!/Failed to fetch|NetworkError|Load failed/i.test(String((e&&e.message)||e))) err("exercises: save tick",e);
-        failNote(true);
+        failed[u+"|"+k]=true; failNote();
       }
       return false;
     }
@@ -130,8 +136,9 @@ const LGExercises=(()=>{
     return c.done+" of "+c.all+" exercise"+(c.all===1?"":"s");
   }
   /* a save that did not reach the account (no connection): say so; it is sent again on return */
-  let saveFailed=false;
-  function failNote(on){ if(saveFailed===on) return; saveFailed=on; const n=document.getElementById("feFail"); if(n) n.style.display=on?"":"none"; }
+  /* shown while any of this player's boxes has a save that did not reach the account and is still unsaved */
+  function anyFailed(){ const u=uid(); if(!u) return false; readRows(); return Object.keys(failed).some(q=>q.startsWith(u+"|") && rows[q.slice(u.length+1)] && rows[q.slice(u.length+1)].dirty); }
+  function failNote(){ const n=document.getElementById("feFail"); if(n) n.style.display=anyFailed()?"":"none"; }
   function boxHtml(l){
     const xs=expand(l.exercises), c=count(l);
     return '<div class="fe-head"><b>Exercises</b><span id="feCount">'+c.done+' of '+c.all+' done</span></div>'+
@@ -140,7 +147,7 @@ const LGExercises=(()=>{
         return '<button class="fe-ex'+(on?" on":"")+'" type="button" role="checkbox" aria-checked="'+on+'" data-l="'+Number(l.id)+'" data-x="'+esc(x)+'" onclick="feToggle(this.dataset.l,this.dataset.x)">'+
           '<span class="fe-box" aria-hidden="true">'+(on?"&#10003;":"")+'</span>Exercise '+esc(x)+'</button>';
       }).join("")+'</div>'+
-      '<p class="fe-note fe-fail" id="feFail"'+(saveFailed?'':' style="display:none"')+'>Not saved to your account yet. It will save when you\'re back online.</p>'+
+      '<p class="fe-note fe-fail" id="feFail"'+(anyFailed()?'':' style="display:none"')+'>Not saved to your account yet. It will save when you\'re back online.</p>'+
       '<p class="fe-note">Tick each exercise once you can play it. The lesson itself ticks at 90% watched, or with Mark as done.</p>';
   }
   /* The lesson screen: one tick box for each exercise in the range. */

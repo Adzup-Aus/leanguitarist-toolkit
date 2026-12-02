@@ -1240,6 +1240,33 @@ try {
     const r13b = ex.find(x => x.exercise === '12');
     row(/Not saved to your account yet/.test(note) && !note2 && r13b && !!r13b.done_at, 'Exercise ticks: a save with no connection says "Not saved to your account yet", then saves once back online', `"${note}", then ${note2 ? 'still showing' : 'gone'}, account ${r13b && r13b.done_at ? 'ticked' : 'not ticked'}`);
     await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(400); }
+  // a save confirmed while a read that started earlier is still on its way: the read does not undo it
+  { let openP, openG; postGate = new Promise(res => { openP = res; }); postAnswer = 'ok';
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(200);             // save sent, held
+    getGate = new Promise(res => { openG = res; });
+    const pending = p.evaluate(() => LGExercises.load(true)); await sleep(200); // read sent before the save lands
+    openP(); await sleep(400);                                                  // the save lands
+    getGate = null; openG(); await pending; await sleep(400);                   // then the older read
+    const b4 = await boxes();
+    row(b4.find(b => b.x === '12').on, 'Exercise ticks: a save that lands while an older read is on its way is not undone by that read', 'ticked: ' + on2(b4));
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(400); }
+  // two boxes, one save fails: the note stays until that box is saved, not when another box saves
+  { let open; postGate = new Promise(res => { open = res; }); postAnswer = 'offline';
+    await p.tap('#feBox .fe-ex[data-x="12"]'); open(); await sleep(500);   // fails
+    await p.tap('#feBox .fe-ex[data-x="13"]'); await sleep(500);           // another box saves fine
+    const still = await p.evaluate(() => { const n = document.getElementById('feFail'); return !!n && n.style.display !== 'none'; });
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(600);
+    const gone = await p.evaluate(() => { const n = document.getElementById('feFail'); return !n || n.style.display === 'none'; });
+    row(still && gone, 'Exercise ticks: the "not saved" note stays while one box is unsaved, even when another box saves, and goes once it is saved', `after the other box saved: ${still ? 'showing' : 'gone'}; back online: ${gone ? 'gone' : 'showing'}`);
+    await p.tap('#feBox .fe-ex[data-x="12"]'); await sleep(300); await p.tap('#feBox .fe-ex[data-x="13"]'); await sleep(400); }
+  // a shared phone: the next player gets a read of their own, even while the first player's read is still on its way
+  { let open; getGate = new Promise(res => { open = res; }); let gets = 0;
+    const count = req => { if (req.method() === 'GET' && /exercise_progress/.test(req.url())) gets++; }; p.on('request', count);
+    const p1 = p.evaluate(() => LGExercises.load(true)); await sleep(200);
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user-3', email: 'click-test3@example.com' }; LGExercises.load(true); }); await sleep(300);
+    const g = gets; getGate = null; open(); await p1; await sleep(400); p.off('request', count);
+    row(g >= 2, "Exercise ticks: on a shared phone the next player's ticks are read for them, not taken from the first player's read", `${g} reads sent`);
+    await p.evaluate(async () => { sbUser = { id: 'click-test-fe-user', email: 'click-test@example.com' }; await LGClub.refresh(); await LGExercises.load(true); flOpen(9202); }); await sleep(500); }
   // a shared phone: a late refusal for the first player does not wipe the next player's tick
   { let open; postGate = new Promise(res => { open = res; }); postAnswer = 'refuse';
     await p.tap('#feBox .fe-ex[data-x="11"]'); await sleep(200);
