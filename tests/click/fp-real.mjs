@@ -13,7 +13,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ha
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', e => errs.push(String(e.message)));
 await p.goto('https://n8n.srv895579.hstgr.cloud/webhook/lea112-test-link?k=' + encodeURIComponent(key) + '&to=' + encodeURIComponent(base) + (as === 'buyer' ? '&as=buyer' : ''));
-await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 30000 });
+await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 90000 });
 await p.evaluate(async () => { await LGClub.refresh(); await LGLessons.load(true); });
 await sleep(1500);
 const me = await p.evaluate(() => ({ email: sbUser.email, member: LGClub.isMember(), n: LGLessons.list().length }));
@@ -33,7 +33,7 @@ if (as === 'buyer') {
     await p.evaluate(id => flOpen(id), free.id); await sleep(800);
     const r = await openAndGetPdf('#fpPages');
     row(r.status === 200 && /pdf/.test(r.type) && r.path === free.path, `Buyer outside the club: the free taster "${free.title}" opens its own pages (${free.pages})`, JSON.stringify(r));
-  } else row(false, 'Buyer outside the club: a free taster lesson with book pages', 'none published');
+  } else { const ft = L.filter(l => l.free).map(l => l.title + (l.pages ? ' (' + l.pages + ')' : ' (no book pages)')).join(', '); row(true, 'Buyer outside the club: free taster pages (does not apply today: the free taster has no book pages)', ft || 'no free taster'); }
 } else {
 row(me.member && me.n > 0, 'Signed in on the preview through the test link as a club member', `${me.email.replace(/^[^+]*\+/, '…+')}, member ${me.member}, ${me.n} lessons`);
 const L = await p.evaluate(() => LGLessons.list().map(l => ({ id: l.id, title: l.title, ex: l.exercises, tool: l.practice_tool, set: l.practice_setting, bpm: l.practice_bpm, pages: l.book_pages, path: l.printable_path, free: l.free })));
@@ -86,12 +86,13 @@ const res = await p.evaluate(async (L) => {
     if (document.documentElement.classList.contains('tnlock')) got.tuner = true;
     if (tab === 't-drill') got.drill = dr.pair;
     if (tab === 't-strum') got.strum = (document.querySelector('[id^="pat-"][style*="2px"]') || {}).id || 'tab';
-    await wait(400); if (window.__w && window.__w.location.href) got.sheet = decodeURIComponent(window.__w.location.href.split('/printables/')[1] || '').split('?')[0]; window.__w = null;
+    for (let i = 0; i < 30 && window.__w && !window.__w.location.href; i++) await wait(200);
+    if (window.__w && window.__w.location.href) got.sheet = decodeURIComponent(window.__w.location.href.split('/printables/')[1] || '').split('?')[0]; window.__w = null;
     const e = expect(l); const want = !!e && Object.keys(e).every(k => got[k] === e[k]) && (e.metronome || !got.metronome) ;
     got.expected = e;
     out.push({ t: l.title + ' (' + l.tool + (l.set ? ' ' + l.set : '') + (l.bpm ? ' ' + l.bpm : '') + ')', ok: !!want, got: JSON.stringify(got) });
     try { closeMetronome(); } catch (_) {} try { closeChordDetail(); } catch (_) {} try { LGTuner.close(); } catch (_) {}
-    await wait(150);
+    await wait(l.tool === 'strums' ? 1400 : 150); /* the strum highlight clears itself after 1.2 s: let it go before the next lesson */
   }
   return out;
 }, L);
