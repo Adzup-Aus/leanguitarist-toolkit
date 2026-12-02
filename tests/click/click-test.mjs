@@ -1469,9 +1469,13 @@ try {
     if (m === 'PATCH') {   // an update: only the rows the filters match, and the "or" condition checked when the row is updated
       if (b.best_bpm != null && holdPatch) { const g = holdPatch; holdPatch = null; await g; }
       for (const x of ex.filter(match)) {
-        if (orf) { const lt = Number((orf.match(/best_bpm\.lt\.(\d+)/) || [])[1]); if (!(x.best_bpm == null || x.best_bpm < lt)) continue; }
+        if (orf) {   // the two conditions the app sends: best_bpm below a value, or best_at before a time
+          const lt = orf.match(/best_bpm\.lt\.(\d+)/), at = orf.match(/best_at\.lt\."?([^")]+)"?/);
+          if (lt && !(x.best_bpm == null || x.best_bpm < Number(lt[1]))) continue;
+          if (at && !(x.best_at == null || Date.parse(x.best_at) < Date.parse(at[1]))) continue;
+        }
         writes.push({ lesson_id: x.lesson_id, exercise: x.exercise, ...b });
-        for (const c of ['done_at', 'best_bpm']) if (c in b) x[c] = b[c];
+        for (const c of ['done_at', 'best_bpm', 'best_at']) if (c in b) x[c] = b[c];
       }
       return J(r, 204, null);
     }
@@ -1483,7 +1487,7 @@ try {
       if (cur && ignore) continue;
       writes.push(rec);
       if (!cur) { cur = { lesson_id: rec.lesson_id, exercise: rec.exercise, done_at: null, best_bpm: null }; ex.push(cur); }
-      for (const c of ['done_at', 'best_bpm']) if (c in rec) cur[c] = rec[c];   // an upsert sets only the columns it sends
+      for (const c of ['done_at', 'best_bpm', 'best_at']) if (c in rec) cur[c] = rec[c];   // an upsert sets only the columns it sends
     }
     return J(r, 201, []);
   });
@@ -1609,6 +1613,48 @@ try {
     await p.unroute(/\/rest\/v1\/exercise_progress/, offH);
     await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1200);
     row(/best 40 of 60/.test(off) && /Exercise 12\s*best 40 of 60/.test(kept) && r.best_bpm === 40, 'Tempo ladder: a reset and a Clean made offline survive a read of the old best, and reach the account as 40 once online', `offline "${off}", after a read "${(kept.match(/Exercise 12[^E]*/) || [''])[0].trim()}", account best ${r.best_bpm}`); }
+  // above the target by hand, then back to it: the cap is back, and Clean at 60 stays at 60
+  { await p.evaluate(() => fmOpen(9301, '11')); await sleep(300);
+    await p.evaluate(() => { const e = document.getElementById('mSlider'); e.value = 61; e.dispatchEvent(new Event('input')); }); await sleep(200);
+    const pastTxt = await txt('.fm-at');
+    await p.evaluate(() => { const e = document.getElementById('mSlider'); e.value = 60; e.dispatchEvent(new Event('input')); }); await sleep(200);
+    await p.tap('#fmClean'); await sleep(500);
+    const b = (await now()).bpm, m2 = await txt('#fmMsg');
+    row(/past the target/.test(pastTxt) && b === 60 && /teacher's tempo/.test(m2), 'Tempo ladder: set above the target by hand, then back to 60: Clean at 60 stays at 60', `at 61 "${pastTxt}", after Clean at 60: ${b} bpm, "${m2}"`);
+    await p.evaluate(() => closeMetronome()); await sleep(200); }
+  // reset elsewhere while this device still shows 60: a clean run at 40 here is still sent and recorded
+  { const r = ex.find(x => x.exercise === '11');
+    await p.evaluate(async () => { await LGLadder.load(true); }); await sleep(300);
+    r.best_bpm = null; r.best_at = null;            // another device reset it; this device has not read that yet
+    await p.evaluate(() => { fmOpen(9301, '11'); }); await p.evaluate(() => fmClean()); await sleep(1000);
+    row(r.best_bpm === 40, 'Tempo ladder: after a reset on another device, a clean run at 40 here is still sent (the account records 40)', `account best ${r.best_bpm}`);
+    await p.evaluate(() => closeMetronome()); await sleep(200); }
+  // a reset sent late never clears a best recorded after the reset was tapped (on another device)
+  { const r = ex.find(x => x.exercise === '11'); r.best_bpm = 50; r.best_at = new Date(Date.now() - 60000).toISOString();
+    const offH2 = rr => rr.request().method() === 'GET' ? rr.fallback() : rr.abort('internetdisconnected');
+    await p.route(/\/rest\/v1\/exercise_progress/, offH2);
+    await p.evaluate(() => fmOpen(9301, '11')); await sleep(200);
+    await p.tap('#fmReset'); await sleep(100); await p.tap('#fmReset'); await sleep(400);   // reset tapped offline
+    await p.evaluate(() => closeMetronome());
+    await sleep(50); r.best_bpm = 60; r.best_at = new Date().toISOString();                 // another device records 60 after the tap
+    await p.unroute(/\/rest\/v1\/exercise_progress/, offH2);
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1200);
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(800);  // sent again: still no effect
+    row(r.best_bpm === 60, 'Tempo ladder: a reset sent late (or twice) never clears a best recorded on another device after it was tapped', `account best ${r.best_bpm}`); }
+  // two tabs: a clean run left unsent by another tab is kept and sent with this tab's own
+  { const offH3 = rr => rr.request().method() === 'GET' ? rr.fallback() : rr.abort('internetdisconnected');
+    await p.route(/\/rest\/v1\/exercise_progress/, offH3);
+    ex.find(x => x.exercise === '12').best_bpm = null;
+    await p.evaluate(() => { const k = 'lg_ladder:click-test-fm-user'; const o = JSON.parse(localStorage.getItem(k) || '{}'); o['9301:12'] = { best: null, pend: 55 }; localStorage.setItem(k, JSON.stringify(o)); });   // the other tab's unsent 55
+    await p.evaluate(() => { fmOpen(9301, '11'); }); await sleep(200);
+    await p.evaluate(() => { const e = document.getElementById('mSlider'); e.value = 65; e.dispatchEvent(new Event('input')); }); await sleep(100);
+    await p.tap('#fmClean'); await sleep(400);                                             // this tab's unsent 65
+    const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('lg_ladder:click-test-fm-user') || '{}')['9301:12']);
+    await p.evaluate(() => closeMetronome());
+    await p.unroute(/\/rest\/v1\/exercise_progress/, offH3);
+    await p.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1500);
+    const a11 = ex.find(x => x.exercise === '11').best_bpm, a12 = ex.find(x => x.exercise === '12').best_bpm;
+    row(kept && kept.pend === 55 && a11 === 65 && a12 === 55, "Tempo ladder: two tabs: this tab's save does not erase another tab's unsent result; both reach the account", `other tab's entry after this tab saved ${JSON.stringify(kept)}, account 11: ${a11}, 12: ${a12}`); }
   // a lesson with no target tempo shows no ladder
   await p.evaluate(() => flOpen(9302)); await sleep(600);
   row(!(await p.$('#fmBox')) && !!(await p.$('#feBox')), 'Tempo ladder: a lesson with no target tempo shows no ladder (its exercise boxes still show)', `ladder ${!!(await p.$('#fmBox'))}`);

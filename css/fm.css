@@ -18,4 +18,4 @@
 .fm-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .fm-btns .btn,.fm-tick{min-height:44px}
 .fm-tick{width:100%;margin-top:8px}
-.fm-past,.fm-reset{display:block;margin:10px auto 0;font-size:13px}
+.fm-past,.fm-reset{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:60%;margin:8px auto 0;padding:8px 14px;font-size:13.5px}
