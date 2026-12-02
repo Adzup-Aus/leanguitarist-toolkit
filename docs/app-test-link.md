@@ -33,6 +33,15 @@ stored in n8n's logs. It uses the existing key `LEA112 | Supabase | app accounts
 first name "Tester", Core Chord Formula, Lean Guitarist Club active. Created 2 Dec 2026 with Cliff's yes.
 Never a real buyer's account. Its progress is shared by everyone who uses the link; leave it tidy.
 
+## The buyer outside the club (`as=buyer`, FP, 2 Dec 2026)
+
+Adding `&as=buyer` signs in a second test account instead, `delivered+lg-test-buyer@resend.dev`, put on
+the buyer list with no club (`club_until` and `club_status` null), for testing what a buyer outside the
+club sees and is refused. Everything else (key, allowed addresses) is the same; the 6-hourly refresh keeps
+only the club test buyer, so the buyer row drops off the list within 24 hours of its last use.
+`tests/click/fp-real.mjs <preview> <folder> buyer` uses it. Tested 2 Dec 2026: preview with `as=buyer` 302
+with a session; `http://localhost:8080`, an empty `to` and `app.leanguitarist.com.evil.com` 404.
+
 ## Making the link
 
 On Cliff's Mac: `bash tools/test-link.sh` (live app) or `bash tools/test-link.sh <preview address>`.

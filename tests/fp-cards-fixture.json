@@ -1,0 +1,712 @@
+[
+{
+"id": 73,
+"order": "0.050",
+"title": "Tuning your guitar with the GuitarTuna app",
+"exercises": "tuning",
+"practice_tool": "tuner",
+"practice_setting": "standard",
+"practice_bpm": null,
+"book_pages": null
+},
+{
+"id": 67,
+"order": "0.100",
+"title": "Guitar Basics",
+"exercises": "1c",
+"practice_tool": null,
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p5-6"
+},
+{
+"id": 65,
+"order": "0.200",
+"title": "Working with a Metronome (Lesson)",
+"exercises": "1a",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": null
+},
+{
+"id": 66,
+"order": "0.300",
+"title": "Learning the Strings Names",
+"exercises": "1b",
+"practice_tool": null,
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": null
+},
+{
+"id": 64,
+"order": "1.000",
+"title": "Picking and Intro",
+"exercises": "1",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "55",
+"book_pages": "S1 p7"
+},
+{
+"id": 68,
+"order": "2.000",
+"title": "Picking Exercise #2",
+"exercises": "2",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p7"
+},
+{
+"id": 69,
+"order": "3.000",
+"title": "Picking Exercise #3",
+"exercises": "3",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p7"
+},
+{
+"id": 70,
+"order": "4.000",
+"title": "Picking Exercise #4",
+"exercises": "4",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p7"
+},
+{
+"id": 71,
+"order": "5.000",
+"title": "Picking Exercise #5",
+"exercises": "5",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p7"
+},
+{
+"id": 72,
+"order": "6.000",
+"title": "E minor Chord",
+"exercises": "6 to 10",
+"practice_tool": "chords",
+"practice_setting": "Em",
+"practice_bpm": null,
+"book_pages": "S1 p8"
+},
+{
+"id": 3,
+"order": "10.010",
+"title": "Fret Hand Position",
+"exercises": "10a",
+"practice_tool": null,
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p8"
+},
+{
+"id": 4,
+"order": "11.000",
+"title": "Rhythm Part 1",
+"exercises": "11 to 15",
+"practice_tool": "strums",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p12"
+},
+{
+"id": 5,
+"order": "16.000",
+"title": "Reading E & F Notes",
+"exercises": "16 to 19",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p13"
+},
+{
+"id": 6,
+"order": "20.000",
+"title": "The A minor Chord",
+"exercises": "20 to 23",
+"practice_tool": "chords",
+"practice_setting": "Am",
+"practice_bpm": null,
+"book_pages": "S1 p14"
+},
+{
+"id": 7,
+"order": "24.000",
+"title": "Chord Changes",
+"exercises": "24 to 26",
+"practice_tool": "drill",
+"practice_setting": "Em, Am",
+"practice_bpm": null,
+"book_pages": "S1 p14"
+},
+{
+"id": 8,
+"order": "27.000",
+"title": "Reading the G Note",
+"exercises": "27 to 33",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p15"
+},
+{
+"id": 9,
+"order": "34.000",
+"title": "Harmonic Arpeggios",
+"exercises": "34 to 37",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p16"
+},
+{
+"id": 10,
+"order": "38.000",
+"title": "Harmonic Arpeggios",
+"exercises": "38 to 39",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p16"
+},
+{
+"id": 11,
+"order": "40.000",
+"title": "Harmonic Arpeggios",
+"exercises": "40 to 42",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p16"
+},
+{
+"id": 12,
+"order": "43.000",
+"title": "Harmonic Arpeggios",
+"exercises": "43 to 44",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p16"
+},
+{
+"id": 13,
+"order": "45.000",
+"title": "Reading",
+"exercises": "45 to 48",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p17"
+},
+{
+"id": 14,
+"order": "49.000",
+"title": "Reading",
+"exercises": "49 to 52",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p17"
+},
+{
+"id": 15,
+"order": "53.000",
+"title": "Rhythm Part 2",
+"exercises": "53 to 60",
+"practice_tool": "strums",
+"practice_setting": "Basic",
+"practice_bpm": null,
+"book_pages": "S1 p18"
+},
+{
+"id": 16,
+"order": "61.000",
+"title": "C Major Scale",
+"exercises": "61 to 66",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p19"
+},
+{
+"id": 17,
+"order": "67.000",
+"title": "C Major Scale",
+"exercises": "67 to 71",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p19"
+},
+{
+"id": 18,
+"order": "72.000",
+"title": "C Major Scale",
+"exercises": "72 to 75",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p19"
+},
+{
+"id": 19,
+"order": "76.000",
+"title": "C Major Scale",
+"exercises": "76 to 78",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p19"
+},
+{
+"id": 20,
+"order": "79.000",
+"title": "Reading",
+"exercises": "79 to 82",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p20"
+},
+{
+"id": 21,
+"order": "83.000",
+"title": "Reading",
+"exercises": "83 to 85",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p20"
+},
+{
+"id": 22,
+"order": "86.000",
+"title": "Rests",
+"exercises": "86 to 112",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p21"
+},
+{
+"id": 23,
+"order": "113.000",
+"title": "Song Skill 1",
+"exercises": "113 to 116",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p22"
+},
+{
+"id": 24,
+"order": "117.000",
+"title": "Song Skill 1",
+"exercises": "117 to 120",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p22"
+},
+{
+"id": 25,
+"order": "121.000",
+"title": "Song Skill 2",
+"exercises": "121 to 123",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p22"
+},
+{
+"id": 26,
+"order": "124.000",
+"title": "Song Skill 2",
+"exercises": "124 to 127",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p22"
+},
+{
+"id": 27,
+"order": "127.010",
+"title": "Pretty Woman Complete",
+"exercises": "127A",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p22"
+},
+{
+"id": 28,
+"order": "128.000",
+"title": "Learning the C Chord",
+"exercises": "128 to 131",
+"practice_tool": "chords",
+"practice_setting": "C",
+"practice_bpm": null,
+"book_pages": "S1 p23"
+},
+{
+"id": 29,
+"order": "132.000",
+"title": "Chord Changes",
+"exercises": "132 to 136",
+"practice_tool": "drill",
+"practice_setting": "C, Am, Em",
+"practice_bpm": null,
+"book_pages": "S1 p23"
+},
+{
+"id": 30,
+"order": "137.000",
+"title": "C Arpeggios",
+"exercises": "137 to 138",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p23"
+},
+{
+"id": 31,
+"order": "146.000",
+"title": "Harmonic Arpeggio Patterns",
+"exercises": "146 to 149",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p25"
+},
+{
+"id": 32,
+"order": "150.000",
+"title": "Harmonic Arpeggio Patterns",
+"exercises": "150 to 153",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p25"
+},
+{
+"id": 33,
+"order": "154.000",
+"title": "Harmonic Arpeggios Patterns",
+"exercises": "154 to 157",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p25"
+},
+{
+"id": 34,
+"order": "158.000",
+"title": "Harmonic Arpeggio Patterns",
+"exercises": "158 to 161",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p25"
+},
+{
+"id": 35,
+"order": "162.000",
+"title": "Reading B Note",
+"exercises": "162 to 168",
+"practice_tool": "printable",
+"practice_setting": null,
+"practice_bpm": "60",
+"book_pages": "S1 p26"
+},
+{
+"id": 36,
+"order": "169.000",
+"title": "The G Major Chord",
+"exercises": "169 to 172",
+"practice_tool": "chords",
+"practice_setting": "G",
+"practice_bpm": null,
+"book_pages": "S1 p27"
+},
+{
+"id": 37,
+"order": "173.000",
+"title": "G Chord Changes",
+"exercises": "173 to 175",
+"practice_tool": "drill",
+"practice_setting": "G, Em, Am, C",
+"practice_bpm": null,
+"book_pages": "S1 p27"
+},
+{
+"id": 38,
+"order": "176.000",
+"title": "G Chord Changes",
+"exercises": "176 to 177",
+"practice_tool": "drill",
+"practice_setting": "G, Em, C, Am",
+"practice_bpm": null,
+"book_pages": "S1 p27"
+},
+{
+"id": 39,
+"order": "178.000",
+"title": "G Arpeggios",
+"exercises": "178 to 181",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p27"
+},
+{
+"id": 40,
+"order": "185.000",
+"title": "The D Chord",
+"exercises": "185 to 188",
+"practice_tool": "chords",
+"practice_setting": "D",
+"practice_bpm": null,
+"book_pages": "S1 p29"
+},
+{
+"id": 41,
+"order": "189.000",
+"title": "D Chord Changes",
+"exercises": "189 to 191",
+"practice_tool": "drill",
+"practice_setting": "D, Em, G, C, Am",
+"practice_bpm": "60",
+"book_pages": "S1 p29"
+},
+{
+"id": 42,
+"order": "192.000",
+"title": "D Chord Changes",
+"exercises": "192 to 193",
+"practice_tool": "drill",
+"practice_setting": "G, Am, C, D",
+"practice_bpm": null,
+"book_pages": "S1 p29"
+},
+{
+"id": 43,
+"order": "194.000",
+"title": "D Arpeggios",
+"exercises": "194 to 197",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p29"
+},
+{
+"id": 44,
+"order": "198.000",
+"title": "Rhythm 3",
+"exercises": "198 to 200",
+"practice_tool": "strums",
+"practice_setting": "Basic",
+"practice_bpm": null,
+"book_pages": "S1 p30"
+},
+{
+"id": 45,
+"order": "201.000",
+"title": "Rhythm 3",
+"exercises": "201 to 203",
+"practice_tool": "strums",
+"practice_setting": "Basic",
+"practice_bpm": null,
+"book_pages": "S1 p30"
+},
+{
+"id": 46,
+"order": "204.000",
+"title": "Rhythm 3",
+"exercises": "204 to 205",
+"practice_tool": "strums",
+"practice_setting": "Basic",
+"practice_bpm": null,
+"book_pages": "S1 p30"
+},
+{
+"id": 47,
+"order": "206.000",
+"title": "Chord Shapes Needed",
+"exercises": "206 to 209",
+"practice_tool": "chords",
+"practice_setting": "E5, A5, D5, B5",
+"practice_bpm": null,
+"book_pages": "S1 p31"
+},
+{
+"id": 48,
+"order": "206.500",
+"title": "Power Chord Changes",
+"exercises": "206 to 209",
+"practice_tool": "chords",
+"practice_setting": "E5, A5, D5, B5",
+"practice_bpm": "60",
+"book_pages": "S1 p31"
+},
+{
+"id": 49,
+"order": "210.000",
+"title": "Power Chord Changes",
+"exercises": "210 to 213",
+"practice_tool": "chords",
+"practice_setting": "E5, A5, D5, B5",
+"practice_bpm": null,
+"book_pages": "S1 p31"
+},
+{
+"id": 50,
+"order": "214.000",
+"title": "Power Chord Changes",
+"exercises": "214 to 216",
+"practice_tool": "drill",
+"practice_setting": "E5, A5, B5, D5",
+"practice_bpm": null,
+"book_pages": "S1 p31"
+},
+{
+"id": 51,
+"order": "217.000",
+"title": "Power Chord Changes",
+"exercises": "217 to 218",
+"practice_tool": "drill",
+"practice_setting": "A5",
+"practice_bpm": null,
+"book_pages": "S1 p31"
+},
+{
+"id": 52,
+"order": "219.000",
+"title": "Power Chord Changes",
+"exercises": "219",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p31"
+},
+{
+"id": 53,
+"order": "219.100",
+"title": "Palm Muting",
+"exercises": "219.1",
+"practice_tool": "drill",
+"practice_setting": "E5",
+"practice_bpm": null,
+"book_pages": "S1 p31"
+},
+{
+"id": 54,
+"order": "220.000",
+"title": "G Major Scale",
+"exercises": "220 to 226",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p32"
+},
+{
+"id": 55,
+"order": "227.000",
+"title": "G Major Scale",
+"exercises": "227 to 233",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p32"
+},
+{
+"id": 56,
+"order": "234.000",
+"title": "G Major Scale",
+"exercises": "234",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p32"
+},
+{
+"id": 57,
+"order": "235.000",
+"title": "E minor Pentatonic Scale",
+"exercises": "235 to 237",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p33"
+},
+{
+"id": 58,
+"order": "238.000",
+"title": "E minor Pentatonic Scale",
+"exercises": "238 to 241",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p33"
+},
+{
+"id": 59,
+"order": "242.000",
+"title": "E minor Pentatonic Scale",
+"exercises": "242 to 244",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p33"
+},
+{
+"id": 60,
+"order": "245.000",
+"title": "Melodic Arpeggios",
+"exercises": "245 to 248",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": "50",
+"book_pages": "S1 p34"
+},
+{
+"id": 61,
+"order": "249.000",
+"title": "Melodic Arpeggios",
+"exercises": "249 to 252",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p34"
+},
+{
+"id": 62,
+"order": "253.000",
+"title": "Melodic Arpeggios",
+"exercises": "253 to 256",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p34"
+},
+{
+"id": 63,
+"order": "257.000",
+"title": "Melodic Arpeggios",
+"exercises": "257 to 259",
+"practice_tool": "metronome",
+"practice_setting": null,
+"practice_bpm": null,
+"book_pages": "S1 p34"
+}
+]
