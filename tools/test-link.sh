@@ -12,6 +12,7 @@ K=$(tr -d '\n\r ' < "$KEYFILE")
 LINK="https://n8n.srv895579.hstgr.cloud/webhook/lea112-test-link?k=$K"
 if [ "${1:-}" != "" ]; then
   TO=$(printf '%s' "$1" | sed -E 's#/+$##')
+  case "$TO" in https://*) ;; *) echo "Not an app address: $1 (give the full https:// preview address)"; exit 0;; esac
   LINK="$LINK&to=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$TO")"
 fi
 echo "$LINK"
