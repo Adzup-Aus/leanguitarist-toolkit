@@ -744,7 +744,12 @@ try {
     clubRow = null; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
     h0 = await home(); const n0 = await noJoin(); await p.evaluate(() => { closeSignin(); sbUser = null; accessOk = false; renderHome(); });
     row(h0.includes('Opening soon') && n0 === 0, 'Club: join link not set yet, signed in: Home and account screen offer no Join', h0.slice(0, 80));
-  } else row(true, 'Club: join link set', url0);
+  } else {
+    row(true, 'Club: join link set', url0);
+    // the walk above may have tapped Join (a checkout trip is noted) or left a sheet open: start these checks clean
+    await p.evaluate(() => { try { closeSignin(); } catch (_) {} sbUser = null; accessOk = false; try { localStorage.removeItem('lg_club_checkout'); } catch (_) {} renderHome(); });
+    await sleep(200);
+  }
   await p.evaluate(() => { LGClub.JOIN_URL = 'https://offers.leanguitarist.com/club/'; renderHome(); });
   let h = await home();
   row(h.includes('Join the Lean Guitarist Club') && h.includes(PRICE) && h.includes('Already a member? Sign in') && !/US\$/.test(h), 'Club: signed out, Home shows the club card', h.slice(0, 120));
