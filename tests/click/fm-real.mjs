@@ -59,11 +59,12 @@ await A.p.screenshot({ path: shots + '/fm-ladder-a.png' });
 await A.p.tap('#mPlay'); await sleep(500);
 const plAfter = await A.p.evaluate(() => { const a = plLoad().filter(e => e.k === 'metronome'); return { n: a.length, s: a.length ? a[a.length - 1].s : 0 }; });
 row(plAfter.n === plBefore + 1 && plAfter.s >= 10, 'Device A: Stop adds the run to the practice log (metronome minutes)', `${plAfter.n - plBefore} new entry, ${plAfter.s} s`);
-// each gap must be one beat at the tempo of the step it falls in; a tap's tempo starts with the first click booked after it
-// (the clock books 0.25 s ahead), so a gap ending within 0.26 s of a tap belongs to the step before
+// each gap must be one beat at the tempo of the step it falls in. The clock books 0.25 s ahead and fixes each gap when it
+// books the click that starts it (js/clock.js): a gap takes the new tempo when its first click is more than 0.3 s after
+// the tap; one whose first click is 0.15 to 0.3 s after a tap was booked around the tap and may be either tempo
 const c = await A.p.evaluate(() => window.__c);
 let worst = 0, bad = 0; const perStep = {};
-for (let i = 1; i < c.length; i++) { let bpm = start; for (const [t, b] of marks) if (c[i] > t + 0.26) bpm = b; const off = Math.abs(c[i] - c[i - 1] - 60 / bpm) * 1000; worst = Math.max(worst, off); if (off >= 2) bad++; perStep[bpm] = (perStep[bpm] || 0) + 1; }
+for (let i = 1; i < c.length; i++) { let bpm = start, alt = null; for (const [t, b] of marks) { if (c[i - 1] > t + 0.3) { bpm = b; alt = null; } else if (c[i - 1] > t + 0.15) alt = b; } const off = Math.min(...[bpm, alt].filter(x => x).map(x => Math.abs(c[i] - c[i - 1] - 60 / x) * 1000)); worst = Math.max(worst, off); if (off >= 2) bad++; perStep[bpm] = (perStep[bpm] || 0) + 1; }
 const wantSteps = []; for (let b = start; b < les.bpm; b += 5) wantSteps.push(b); wantSteps.push(les.bpm);
 row(bad === 0 && wantSteps.every(b => perStep[b]), 'Device A: the click stays on time at every step (each gap one beat at that step\'s tempo, across every change)', `${c.length} clicks, gaps per tempo ${JSON.stringify(perStep)}, worst ${worst.toFixed(2)} ms off`);
 const tick = await A.p.$('#fmTick');

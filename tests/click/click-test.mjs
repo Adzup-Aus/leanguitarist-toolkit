@@ -1515,15 +1515,16 @@ try {
   const msg = await txt('#fmMsg');
   row(s.bpm === 60 && /teacher's tempo/.test(msg), 'Tempo ladder: Clean at the target stays at 60 (never past it unless chosen)', `${s.bpm} bpm, "${msg}"`);
   await p.tap('#mPlay'); await sleep(200);
-  // the click stays on time at every step: each gap is one beat at the tempo of the step it falls in. A tap's new
-  // tempo starts with the first click booked after it (the clock books 0.25 s ahead), so a gap ending within
-  // 0.26 s of a tap belongs to the step before; every other gap must be that step's beat, within 2 ms.
+  // the click stays on time at every step: each gap is one beat at the tempo of the step it falls in. The clock books
+  // clicks 0.25 s ahead and fixes each gap when it books the click that starts it (js/clock.js), so a gap takes the
+  // new tempo when its first click is booked after the tap: first click more than 0.3 s after the tap. A gap whose
+  // first click falls 0.15 to 0.3 s after a tap was booked around the tap and may be either tempo. Within 2 ms.
   const clicks = await p.evaluate(() => { LGClock.click = window.__fmClickOrig; return window.__fmClicks; });
   let worst = 0, bad = 0, n = 0; const perStep = {};
   for (let i = 1; i < clicks.length; i++) {
-    const end = clicks[i][0], gap = end - clicks[i - 1][0];
-    let bpm = 40; for (const [t, b] of marks) if (end > t + 0.26) bpm = b;
-    const offMs = Math.abs(gap - 60 / bpm) * 1000; worst = Math.max(worst, offMs); n++; if (offMs >= 2) bad++;
+    const from = clicks[i - 1][0], gap = clicks[i][0] - from;
+    let bpm = 40, alt = null; for (const [t, b] of marks) { if (from > t + 0.3) { bpm = b; alt = null; } else if (from > t + 0.15) alt = b; }
+    const offMs = Math.min(...[bpm, alt].filter(x => x).map(x => Math.abs(gap - 60 / x) * 1000)); worst = Math.max(worst, offMs); n++; if (offMs >= 2) bad++;
     perStep[bpm] = (perStep[bpm] || 0) + 1;
   }
   row(n >= 10 && bad === 0 && [40, 45, 50, 55, 60].every(b => perStep[b]), 'Tempo ladder: the click stays on time at every step (each gap is one beat at that step\'s tempo, checked across every change)', `${clicks.length} clicks, gaps per tempo ${JSON.stringify(perStep)}, worst ${worst.toFixed(2)} ms off`);
