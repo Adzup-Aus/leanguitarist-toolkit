@@ -269,7 +269,7 @@
   /* the take ends. why: quiet, max, stop, nothing, left, micoff, playalong */
   function finish(why){
     const from=st.from, song=st.song, kind=from==="playalong"?"song":st.kind;
-    if(st.phase==="ask"){ st.gen++; st.phase="idle"; closeInput(); render(); return; }
+    if(st.phase==="ask"){ st.gen++; st.phase="idle"; closeInput(); if(typeof LGMic!=="undefined") LGMic.cancel(); render(); return; }
     if(st.phase==="count"){ st.gen++; st.phase="idle"; closeInput(); if(why==="stop") st.msg="Stopped before recording began. Nothing was kept."; render(); return; }
     if(st.phase!=="rec") return;
     st.gen++;

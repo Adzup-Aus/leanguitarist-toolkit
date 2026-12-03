@@ -24,6 +24,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -94,12 +95,14 @@ function buyerAnswer(req) {
 }
 // The click pass runs with service workers blocked, so every request goes through the guard below
 // (a service worker's own requests can bypass it); the service worker is checked in its own tab.
-async function makeWorker({ sw = false, signedIn = true } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['microphone'], serviceWorkers: sw ? 'allow' : 'block' });
+async function makeWorker({ sw = false, signedIn = true, b = browser } = {}) {
+  const ctx = await b.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['microphone'], serviceWorkers: sw ? 'allow' : 'block' });
   // Count sounds, opened windows and media plays, so a Play button that makes no sound is seen
   await ctx.addInitScript(({ signedIn, key, buyer }) => {
     // every load starts as a new player on a new phone, so one trial's saved choices never change the next
     try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
+    // F10: and with no takes kept on it
+    try { indexedDB.deleteDatabase('lg_takes'); } catch (_) {}
     // the pretend buyer's session, as supabase-js stores it after a real sign-in (the token is made up and
     // only ever shown to the test's own answers below)
     if (signedIn) try {
@@ -1693,6 +1696,134 @@ try {
   await p.evaluate(() => { renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/exercise_progress/, /\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Tempo ladder checks', String(e.message || e).split('\n')[0]); }
+
+// ---------- 10. record and listen (F10) ----------
+// A second browser whose microphone plays a sound file once: 3.5 s of a quiet room, 4 s of plucked notes,
+// then silence. Start, the count-in, the take stopping by itself on quiet, the take saved on the device and
+// played back by itself, Play and Pause, Keep, Delete, the cap of 20, another account seeing none, a silent
+// microphone keeping nothing, and a take recorded with play-along. Every request in the section is watched:
+// no sound and no large body may leave the browser.
+if (process.env.CT_PROGRESS) console.error('[section 10: record and listen]', Math.round((Date.now() - t0) / 1000), 's');
+function wavFile(name, parts) {
+  const sr = 48000, segs = [];
+  for (const [kind, secs] of parts) {
+    const n = Math.round(sr * secs), a = new Float32Array(n);
+    if (kind === 'room') for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * 0.0006;
+    if (kind === 'notes') { const f = [196, 247, 294, 392]; for (let i = 0; i < n; i++) { const k = Math.floor(i / (sr * 0.5)), t = (i % (sr * 0.5)) / sr, fr = f[k % 4]; a[i] = 0.45 * Math.exp(-t * 3) * (Math.sin(2 * Math.PI * fr * t) + 0.5 * Math.sin(4 * Math.PI * fr * t)) / 1.5; } }
+    segs.push(a);
+  }
+  const total = segs.reduce((m, x) => m + x.length, 0), buf = Buffer.alloc(44 + total * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + total * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(total * 2, 40);
+  let o = 44; for (const a of segs) for (const v of a) { buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * 32767))), o); o += 2; }
+  const f = join(tmpdir(), name); writeFileSync(f, buf); return f;
+}
+async function micBrowser(file) {
+  return chromium.launch({
+    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
+    args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${file}%noloop`],
+  });
+}
+const b10 = [];
+try {
+  const playFile = wavFile('lg-f10-play.wav', [['room', 3.5], ['notes', 4], ['room', 14]]);
+  const quietFile = wavFile('lg-f10-quiet.wav', [['room', 30]]);
+  const bp = await micBrowser(playFile); b10.push(bp);
+  const p = await makeWorker({ b: bp }); allSigned.push(p);
+  const sent = [];
+  p.on('request', r => { const d = r.postDataBuffer(); const ct = (r.headers()['content-type'] || ''); if (r.url().startsWith('data:') || r.url().startsWith('blob:')) return; if (d && d.length) sent.push({ u: r.url().slice(0, 80), n: d.length, ct }); if (/audio|octet|multipart/.test(ct)) sent.push({ u: r.url().slice(0, 80), n: d ? d.length : 0, ct, audio: true }); });
+  await fresh(p);
+  // the tool is on the Tools screen
+  await p.evaluate(() => switchTab('tools')); await sleep(300);
+  const onTools = await p.evaluate(() => [...document.querySelectorAll('#t-tools *')].some(e => /Record and listen/.test(e.textContent) && e.children.length < 4));
+  row(onTools, 'Record and listen: shows on the Tools screen', String(onTools));
+  await p.evaluate(() => switchTab('record')); await sleep(400);
+  row(await p.isVisible('#recStart') && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: opens with Start and no takes', (await p.textContent('#recBox')).slice(0, 60));
+  // Start: the app's own microphone question first (only the first time), then the count-in
+  await p.evaluate(() => { window.__ct.sounds = 0; window.__ct.media = 0; });
+  await p.click('#recStart');
+  await p.waitForSelector('#micSheet.show', { timeout: 5000 });
+  const askTxt = await p.textContent('#micSheet');
+  row(/this phone only/.test(askTxt) && /Nothing is uploaded/.test(askTxt), 'Record and listen: asks for the microphone the first time, saying takes stay on the phone', askTxt.replace(/\s+/g, ' ').slice(0, 80));
+  await p.click('#micSheet button:has-text("Allow microphone")');
+  await p.waitForSelector('#recCount', { timeout: 5000 });
+  await sleep(900);
+  const clicks = await p.evaluate(() => window.__ct.sounds);
+  row(clicks >= 4, 'Record and listen: counts in with 4 clicks', `${clicks} sounds`);
+  await p.waitForSelector('#recClock', { timeout: 5000 });
+  row(true, 'Record and listen: recording starts after the count-in, with no tap', 'recording');
+  // the take stops by itself 4 s after the notes end, is saved and plays back by itself
+  await p.waitForFunction(() => LGRec.state().phase === 'idle' && LGRec.state().takes >= 1, null, { timeout: 25000 });
+  const t1 = await p.evaluate(async () => (await LGRec.list())[0]);
+  row(t1 && t1.secs >= 3 && t1.secs <= 8 && t1.bytes > 1000, 'Record and listen: the take stops by itself when the playing stops, and is saved', t1 ? `${t1.secs} s, ${t1.bytes} bytes, ${t1.mime}` : 'no take');
+  await sleep(700);
+  const auto = await p.evaluate(() => ({ playing: LGRec.state().playing, media: window.__ct.media }));
+  row(!!auto.playing, 'Record and listen: the take plays back by itself', JSON.stringify(auto));
+  const dur = await p.evaluate(() => new Promise(r => { const a = [...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')); if (!a) return r(-1); if (isFinite(a.duration) && a.duration > 0) return r(a.duration); a.addEventListener('loadedmetadata', () => r(a.duration), { once: true }); setTimeout(() => r(a.duration), 1500); }));
+  row(dur !== -1, 'Record and listen: the saved take is a playable sound', `length read by the player: ${dur}`);
+  // Pause, then Play
+  await p.click(`#recPlay_${t1.id}`); await sleep(300);
+  const paused = await p.evaluate(() => LGRec.state().playing);
+  await p.click(`#recPlay_${t1.id}`); await sleep(800);
+  const playing = await p.evaluate(() => ({ id: LGRec.state().playing, t: ([...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')) || {}).currentTime }));
+  row(paused === null && playing.id === t1.id && playing.t > 0.2, 'Record and listen: Pause stops it, Play plays it from the start', `paused ${paused === null}, playing at ${playing.t && playing.t.toFixed(2)} s`);
+  await p.click(`#recPlay_${t1.id}`); await sleep(200);
+  // Keep
+  await p.click('.rec-keep'); await sleep(400);
+  const kept = await p.evaluate(async () => (await LGRec.list())[0].kept);
+  row(kept === true && /Kept/.test(await p.textContent('.rec-keep')), 'Record and listen: Keep marks the take', String(kept));
+  // the cap of 20: 19 more takes, then one more replaces the oldest take not kept (the kept one stays)
+  await p.evaluate(async () => { const b = new Uint8Array(64).buffer; for (let i = 0; i < 19; i++) await LGRec._save({ id: 'ct' + i, owner: sbUser.id, at: Date.now() - 1e6 + i, kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, b); await LGRec.refresh(); });
+  const r20 = await p.evaluate(async () => { const b = new Uint8Array(64).buffer; const r = await LGRec._save({ id: 'ct20', owner: sbUser.id, at: Date.now(), kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, b); const l = await LGRec.list(); return { n: l.length, dropped: r.dropped.map(x => x.id), keptStays: l.some(x => x.kept) }; });
+  row(r20.n === 20 && r20.dropped.join() === 'ct0' && r20.keptStays, 'Record and listen: at most 20 takes; a new one replaces the oldest take not kept', JSON.stringify(r20));
+  // another account on the same phone sees none of these takes
+  const other = await p.evaluate(async () => { const me = sbUser; sbUser = { ...me, id: '00000000-0000-4000-8000-0000000000aa' }; const n = (await LGRec.list()).length; sbUser = me; return n; });
+  row(other === 0, 'Record and listen: another account on the same phone sees none of the takes', `${other} seen`);
+  // Delete: two taps; Delete all: two taps
+  await p.evaluate(() => LGRec.refresh()); await sleep(300);
+  const del = p.locator('.rec-del').first();
+  await del.click(); await sleep(150);
+  const asks = await del.textContent();
+  await del.click(); await sleep(500);
+  const after = await p.evaluate(async () => (await LGRec.list()).length);
+  row(/Tap again/.test(asks) && after === 19, 'Record and listen: Delete asks for a second tap, then removes the take from the phone', `"${asks}", ${after} left`);
+  await p.click('.rec-delall'); await sleep(150); await p.click('.rec-delall'); await sleep(600);
+  const none = await p.evaluate(async () => (await LGRec.list()).length);
+  row(none === 0 && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: Delete all removes every take', `${none} left`);
+  // play-along with Record on: the take starts with the music, ends when it stops, labelled with the song
+  await p.evaluate(() => { switchTab('songs'); openPlayAlong(encodeURIComponent(songKey(SONGS[0]))); }); await sleep(500);
+  await p.click('.rec-pachip'); await sleep(150);
+  await p.click('#paGo');
+  await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  row(/Recording/.test(await p.textContent('#paTake')), 'Play along with Record: plays and records together', (await p.textContent('#paTake')).slice(0, 50));
+  await sleep(5000);
+  await p.click('#paGo');
+  await p.waitForSelector('#paListen', { timeout: 8000 });
+  const pt = await p.evaluate(async () => ({ t: (await LGRec.list())[0], song: pa.song.title }));
+  row(pt.t && pt.t.label === pt.song && pt.t.from === 'playalong' && pt.t.secs >= 4, 'Play along with Record: Stop ends the take, saved under the song\'s name', pt.t ? `"${pt.t.label}", ${pt.t.secs} s` : 'no take');
+  await p.click('#paListen'); await sleep(800);
+  row(await p.evaluate(() => !!LGRec.state().playing), 'Play along with Record: Listen back plays the take', String(await p.evaluate(() => LGRec.state().playing)));
+  await p.evaluate(() => { LGRec.stopPlayback(); closePlayAlong(); });
+  // nothing left the browser: no sound, no large body
+  const bad = sent.filter(x => x.audio || x.n > 4096);
+  row(bad.length === 0, 'Record and listen: no sound and nothing large leaves the phone', bad.length ? JSON.stringify(bad.slice(0, 3)) : `${sent.length} small requests, none with sound`);
+  // a microphone that hears nothing keeps nothing
+  const bq = await micBrowser(quietFile); b10.push(bq);
+  const q = await makeWorker({ b: bq }); allSigned.push(q);
+  await fresh(q);
+  await q.evaluate(() => switchTab('record')); await sleep(300);
+  await q.click('#recStart');
+  await q.waitForSelector('#micSheet.show', { timeout: 5000 });
+  await q.click('#micSheet button:has-text("Allow microphone")');
+  await q.waitForFunction(() => LGRec.state().phase === 'idle' && /Nothing was heard/.test(LGRec.state().msg), null, { timeout: 30000 });
+  const qn = await q.evaluate(async () => (await LGRec.list()).length);
+  row(qn === 0, 'Record and listen: when nothing is heard for 20 s, it stops and keeps nothing', `${qn} takes; "${(await q.textContent('#recMsg')).slice(0, 50)}"`);
+  // leaving the tab during a take saves what was recorded
+  await q.click('#recStart'); await q.waitForSelector('#recClock', { timeout: 8000 }); await sleep(1500);
+  await q.evaluate(() => switchTab('home')); await sleep(1500);
+  row(await q.evaluate(() => LGRec.state().phase === 'idle' && !document.querySelector('#recClock')), 'Record and listen: leaving the screen ends the take (nothing keeps recording)', await q.evaluate(() => LGRec.state().phase));
+} catch (e) { row(false, 'Record and listen checks', String(e.message || e).split('\n')[0]); }
+for (const b of b10) await b.close().catch(() => {});
 
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
