@@ -78,13 +78,22 @@ const LGOnboard=(()=>{
   }
   /* js/fingers.js calls this when a timer run ends at 0:00. Today's plan day not ticked yet:
      ask once. */
+  /* The plan day a timer run is for: the next unticked day when the run starts from full time
+     (startTimer is wrapped below). A day ticked during the run is never asked about again, and a
+     later day is never offered in its place. */
+  let runDay=0;
+  function timerStarted(){
+    if(typeof timerLeft!=="undefined" && typeof timerTotal!=="undefined" && timerLeft===timerTotal)
+      runDay=(typeof hmPlanDay==="function")?hmPlanDay():0;
+  }
   function timerDone(){
-    if(!uid() || typeof hmPlanDay!=="function") return;
-    const d=hmPlanDay(); if(!d) return;
+    const d=runDay; runDay=0;
+    if(!uid() || !d || typeof practiceDone==="undefined" || practiceDone[d]) return;
+    const mins=Math.round(((typeof timerTotal!=="undefined"&&timerTotal)||600)/60);
     if(typeof gateOpen==="function" && gateOpen()) return; /* another screen is up */
     const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
     g.dataset.screen="obtick";
-    b.innerHTML='<div class="k">10 minutes done</div>'+
+    b.innerHTML='<div class="k">'+mins+(mins===1?' minute':' minutes')+' done</div>'+
       '<h2 class="gateh" id="siTitle">Tick Day '+d+' done?</h2>'+
       '<p class="gatep">'+esc(PRACTICE[d-1][0])+'. Ticking it keeps your streak and opens the next day.</p>'+
       siBtn("&#10003; Tick Day "+d+" done","obTickFromTimer("+d+")")+
@@ -239,8 +248,8 @@ const LGOnboard=(()=>{
 
   /* ---------- the session ---------- */
   /* js/account.js calls this when the buyer check and the progress merge have passed. The
-     practice log's first read is waited for (at most 8 s), so Day 1 never shows to a player
-     whose minutes are still on their way. */
+     practice log's first read must arrive (it is waited for up to 60 s; if it never does, the Day 1
+     screen is not shown), so Day 1 never shows to a player whose minutes are still on their way. */
   function sessionReady(user){
     if(!user) return;
     const u=user.id, since=Date.now();
@@ -250,13 +259,15 @@ const LGOnboard=(()=>{
     const done=()=>{ if(uid()!==u) return; readyFor=u; if(typeof renderHome==="function") renderHome(); };
     (function wait(){
       if(uid()!==u) return;
-      if((typeof plLastPull!=="undefined" && plLastPull>=since) || Date.now()-since>8000) return done();
+      /* only a practice history that has arrived counts; no answer within 60 s: no Day 1 screen */
+      if(typeof plLastPull!=="undefined" && plLastPull>=since) return done();
+      if(Date.now()-since>60000) return;
       setTimeout(wait,300);
     })();
   }
 
   return {showWelcome, welcomeHtml, startDay1, timerDone, tickFromTimer, rmNoticeHtml, reminderChange, reminderOk,
-          lesson1Html, lesson1Opened, sessionReady, afterTick, askOn, tcHtml, tcOpen, tcHide, _usedNothing:usedNothing, _isNewAccount:isNewAccount, _setMade:ms=>{ madeAt=ms; }};
+          lesson1Html, lesson1Opened, sessionReady, timerStarted, afterTick, askOn, tcHtml, tcOpen, tcHide, _usedNothing:usedNothing, _isNewAccount:isNewAccount, _setMade:ms=>{ madeAt=ms; }};
 })();
 
 function obStartDay1(){ LGOnboard.startDay1(); }
@@ -271,4 +282,9 @@ function obTeacherHide(){ LGOnboard.tcHide(); }
 if(typeof toggleDay==="function"){
   const obToggleDay=toggleDay;
   toggleDay=function(d){ obToggleDay(d); try{ LGOnboard.afterTick(d); }catch(_){} };
+}
+/* a timer run remembers the plan day it started for (see timerStarted) */
+if(typeof startTimer==="function"){
+  const obStartTimer=startTimer;
+  startTimer=function(){ try{ LGOnboard.timerStarted(); }catch(_){} return obStartTimer.apply(this,arguments); };
 }

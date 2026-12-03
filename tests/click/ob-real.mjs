@@ -48,6 +48,15 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   const href = await p.$eval('.ob-l1', a => a.href + ' ' + a.target).catch(() => '');
   row(/m\.leanguitarist\.com\/courses\/products\/801176bd.*\/lessons\/f3615b5f-5890-4ee9-8d32-49da215c6ca9 _blank/.test(href), 'The card opens Module 1, lesson 1 in a new tab', href.slice(0, 60) + '…');
   await p.screenshot({ path: shots + '/ob-2-started.png', fullPage: true });
+  // tap the course card: a new tab opens on the members' portal at Module 1, lesson 1 (or its sign-in on the way there)
+  {
+    const [tab] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }).catch(() => null), p.tap('.ob-l1')]);
+    let where = '';
+    if (tab) { await tab.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => null); await sleep(4000); where = tab.url(); await tab.screenshot({ path: shots + '/ob-11-portal.png' }).catch(() => null); await tab.close(); }
+    row(/^https:\/\/m\.leanguitarist\.com\//.test(where), 'Tapping the course card opens the members\' portal in a new tab', where.slice(0, 120));
+    await sleep(600);
+    row(!/Start lesson 1 now/.test(await homeText(p)), 'Once tapped, the course card leaves Home');
+  }
   // the timer reaches 0:00 without the day ticked
   await p.evaluate(() => { timerStartAt -= 601000; });
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obtick' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 5000 }).catch(() => null);
@@ -78,6 +87,8 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   row(r2 && r2.enabled === false && r2.saved === true, 'Turned off by the player stays off after a reload', JSON.stringify(r2));
   t = await homeText(p);
   row(!/Start Day 1/.test(t) && /Day 2/.test(t), 'After a reload Home is the normal Home on Day 2');
+  // a player's own settings (here: off, 6:15 am, Tuesday and Thursday, London) for the fresh-device check below
+  await p.evaluate(async () => { await sb.from('reminders').update({ enabled: false, remind_at: '06:15', days: [2, 4], time_zone: 'Europe/London', skip_if_practised: false, saved: true }).eq('user_id', sbUser.id); });
   // Lessons tab row
   await p.evaluate(() => switchTab('lessons')); await sleep(2000);
   const lt = await p.evaluate(() => document.getElementById('t-lessons').innerText);
@@ -93,10 +104,13 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.waitForSelector('.ob-start', { timeout: 20000 }).catch(() => null);
   await p.tap('.ob-start'); await sleep(2500);
   let t = await homeText(p);
+  const gateShows = s => p.evaluate(s => document.getElementById('loginGate').dataset.screen === s && document.getElementById('loginGate').style.display === 'flex', s);
   row(!/Start lesson 1 now/.test(t), 'Buyer whose row does not name Core Chord Formula sees no course card');
   // gap 4 with no reminder yet: make the row unsaved (as for an account the auto switch-on missed), stop the timer, tick Day 1
-  await p.evaluate(async () => { await sb.from('reminders').update({ saved: false, enabled: false }).eq('user_id', sbUser.id); if (timerOn) hmTimer(); });
+  // and Day 1 is ticked while its timer is still running
+  await p.evaluate(async () => { await sb.from('reminders').update({ saved: false, enabled: false }).eq('user_id', sbUser.id); });
   await sleep(500);
+  row(await p.evaluate(() => timerOn), 'The Day 1 timer is running when Day 1 is ticked');
   await p.evaluate(() => hmTickToday(1));
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
   const ask = await p.evaluate(() => document.getElementById('siBody').innerText);
@@ -105,6 +119,15 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.tap('#obAskOn'); await sleep(2500);
   const r = await reminderRow(p);
   row(r && r.enabled === true && r.saved === true && String(r.remind_at).startsWith('19:30'), 'Switch on my reminder saves it on with the defaults', JSON.stringify(r));
+  // the Day 1 timer reaches 0:00 after Day 1 was ticked: no card asking to tick Day 2
+  await p.evaluate(() => { timerStartAt -= 601000; }); await sleep(2500);
+  row(!(await gateShows('obtick')) && !(await p.evaluate(() => !!practiceDone[2])), 'Timer ends after its day was ticked: no card, Day 2 not offered');
+  // a 5-minute run started for Day 2: the card names Day 2 and 5 minutes
+  await p.evaluate(() => { setTimer(5); startTimer(); timerStartAt -= 301000; });
+  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obtick', null, { timeout: 5000 }).catch(() => null);
+  const g5 = await p.evaluate(() => document.getElementById('siBody').innerText);
+  row(/5 minutes done/i.test(g5) && /Tick Day 2 done\?/.test(g5), 'A 5-minute run for Day 2: the card says 5 minutes and Day 2', g5.replace(/\s+/g, ' ').slice(0, 60));
+  await p.evaluate(() => closeSignin()); await sleep(300);
   // a second tick never asks again
   await p.evaluate(() => hmTickToday(2)); await sleep(1500);
   row(await p.evaluate(() => document.getElementById('loginGate').style.display !== 'flex'), 'The second plan day does not ask again');
@@ -131,6 +154,8 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   const { ctx, p, errs } = await signIn(obUrl(tag + 'n1'));
   await sleep(6000);
   const t = await homeText(p);
+  const r = await reminderRow(p);
+  row(r && r.enabled === false && String(r.remind_at).startsWith('06:15') && JSON.stringify(r.days) === '[2,4]' && r.time_zone === 'Europe/London' && r.skip_if_practised === false, 'Fresh device for a 1-day-old account: the player\'s own reminder settings are untouched', JSON.stringify(r));
   row(!/Start Day 1/.test(t) && /Day 2/.test(t), 'Same account on a fresh device: no Day 1 screen, Home on Day 2');
   row(errs.length === 0, 'No script errors (second device)', errs.join(' | ').slice(0, 200));
   await ctx.close();
@@ -157,3 +182,4 @@ function LGOnboardIsNew(made) { return Date.now() - Date.parse(made) < 3 * 86400
 await browser.close();
 writeFileSync(shots + '/ob-results.txt', out.join('\n') + '\n');
 console.log(out.join('\n'));
+if (out.some(l => l.startsWith('FAIL'))) process.exitCode = 1;
