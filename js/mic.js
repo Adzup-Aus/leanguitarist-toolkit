@@ -166,7 +166,7 @@
   const MIC_SVG='<svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9z"/></svg>';
   const STAYS='<ul class="micpoints">'+
     '<li><b>Sound stays on this device.</b> Your phone or computer works out the notes itself.</li>'+
-    '<li><b>Nothing is uploaded.</b> No sound goes to us, to an AI or anywhere else. Only Record and listen keeps sound, and only the takes you record, on this device.</li>'+
+    '<li><b>Nothing is uploaded.</b> No sound goes to us, to an AI or anywhere else. Only the takes you record (in Record and listen, or with Record on in Play along) are kept, on this device.</li>'+
     '<li><b>It only listens while the tool is open,</b> and stops when you close it or leave the app.</li></ul>';
 
   function blockedHelp(){
@@ -245,7 +245,7 @@
       (st==="unsupported"?'':'<button type="button" class="micsw" role="switch" aria-checked="'+(on&&st!=="blocked")+'" aria-label="Use the microphone" onclick="LGMic._toggle()"></button>')+'</div>'+
       (st==="blocked"?blockedHelp():'')+
       '<h3 class="mich3">What happens to the sound</h3>'+STAYS+
-      '<h3 class="mich3">What is kept</h3><p class="micp">Your choice on this switch, on this device. Takes you record in Record and listen stay on this device only: up to 20, a new one replacing your oldest take not marked Keep, until you delete them there.</p>'+
+      '<h3 class="mich3">What is kept</h3><p class="micp">Your choice on this switch, on this device. Takes you record (in Record and listen, or with Record on in Play along) stay on this device only: up to 20, a new one replacing your oldest take not marked Keep, until you delete them there.</p>'+
       '<h3 class="mich3">Camera</h3><p class="micp">Not used. If camera features come later, each will be its own choice, off until you turn it on.</p>'+
       '<p class="micsmall">Turning this off stops the app listening. To remove the browser\'s own permission too, use your browser\'s settings for this website. See our <a href="'+POLICY+'" target="_blank" rel="noopener">Privacy policy</a>.</p>'+
       '<button type="button" class="btn micbtn" onclick="LGMic._closePrivacy()">Done</button>';

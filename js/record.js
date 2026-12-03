@@ -112,6 +112,12 @@
     return tx(["meta","audio"],"readwrite",t=>{ const ms=t.objectStore("meta");
       ids.forEach(id=>{ const r=ms.get(id); r.onsuccess=()=>{ if(r.result&&(r.result.owner||null)===me){ ms.delete(id); t.objectStore("audio").delete(id); } }; }); });
   }
+  /* every take of the player signed in now, read and deleted in one transaction (takes saved in another tab too) */
+  function removeAllMine(){
+    const me=owner();
+    return tx(["meta","audio"],"readwrite",(t,out)=>{ const ms=t.objectStore("meta"), q=ms.getAll();
+      q.onsuccess=()=>{ const mine=(q.result||[]).filter(x=>(x.owner||null)===me); mine.forEach(x=>{ ms.delete(x.id); t.objectStore("audio").delete(x.id); }); out.v=mine.length; }; });
+  }
   function setKept(id,kept){
     return tx(["meta"],"readwrite",t=>{ const s=t.objectStore("meta"), r=s.get(id); r.onsuccess=()=>{ const m=r.result; if(m&&(m.owner||null)===owner()){ m.kept=!!kept; s.put(m); } }; });
   }
@@ -246,7 +252,7 @@
     ensureAudio(); unlockEl();            /* inside the tap */
     const my=++st.gen; st.from="tool"; st.song=null; st.recOwner=owner();
     st.phase="ask"; render();
-    if(!(await freeSpace())){ if(my===st.gen){ st.phase="idle"; st.msg="You've kept "+MAX+" takes. Delete one (or untick Keep on one) to record a new take."; render(); } return; }
+    if(!(await freeSpace())){ if(my===st.gen){ st.phase="idle"; st.msg="You've kept "+MAX+" takes. Delete one (or tap Kept on one so it can be replaced) to record a new take."; render(); } return; }
     const ok=await arm(my);
     if(my!==st.gen) return;
     if(!ok){ st.phase="idle"; render(); return; }
@@ -336,6 +342,17 @@
     }catch(e){ logErr("stop recording",e); done(); }
   }
   function stop(){ finish("stop"); }
+  /* the account changed while a take was starting or recording: it stops and nothing is kept */
+  function discard(){
+    if(st.phase==="idle"||st.phase==="saving") return;
+    const from=st.from, rec=st.rec; st.rec=null; st.gen++;
+    if(rec){ rec.ondataavailable=null; rec.onstop=null; try{ if(rec.state!=="inactive") rec.stop(); }catch(_){} }
+    st.chunks=[]; closeInput(); if(typeof LGMic!=="undefined") LGMic.cancel();
+    st.phase="idle";
+    const m="The account on this phone changed, so that take was stopped and not kept.";
+    if(from==="playalong"){ paNote(m); if(typeof pa!=="undefined"&&pa.playing&&typeof paStop==="function") paStop(); } else st.msg=m;
+    render();
+  }
 
   /* ---------- play-along: Record ---------- */
   let paRec=false;
@@ -365,6 +382,7 @@
     if(my!==st.gen) return;
     if(!ok){ st.phase="idle"; paNote((st.msg||"No microphone.")+" Playing without recording."); st.msg=""; playFn(); return; }
     if(typeof pa!=="undefined"&&!pa.open){ closeInput(); st.phase="idle"; return; }
+    if(!paRec){ closeInput(); st.phase="idle"; paNote(""); playFn(); return; }   /* Record turned off while the microphone started: play, once, without recording */
     try{ st.rec=makeRecorder(); st.rec.start(1000); }
     catch(e){ logErr("start recording",e); closeInput(); st.phase="idle"; paNote("Recording didn't start on this device. Playing without recording."); playFn(); return; }
     st.phase="rec"; st.recStart=performance.now()/1000; st.heard=true; st.lastSound=st.recStart;
@@ -378,7 +396,10 @@
   /* ---------- another account signed in on this page ---------- */
   function ownerChanged(){ return st.loaded && st.listOwner!==undefined && st.listOwner!==owner(); }
   async function accountChanged(){ stopPlayback(true); st.confirmDel=null; st.confirmAll=false; st.lastTake=null; st.msg=""; st.takes=[]; await refresh(); }
-  setInterval(()=>{ if(ownerChanged()&&(isShown()||st.playing)) accountChanged(); },1000);
+  setInterval(()=>{
+    if(ownerChanged()&&(isShown()||st.playing)) accountChanged();   /* first: it clears the message */
+    if(st.phase!=="idle"&&st.phase!=="saving"&&owner()!==st.recOwner) discard();
+  },1000);
 
   /* ---------- the screen ---------- */
   function isShown(){ const s=$("t-record"); return !!(s&&s.classList.contains("active")); }
@@ -404,7 +425,7 @@
     if(ownerChanged()){ await accountChanged(); return; }
     if(!st.confirmAll){ st.confirmAll=true; render(); clearTimeout(removeAll._h); removeAll._h=setTimeout(()=>{ st.confirmAll=false; render(); },5000); return; }
     st.confirmAll=false; stopPlayback(true);
-    try{ await removeIds(st.takes.map(x=>x.id)); toast("All your takes are deleted from this phone"); }catch(e){ logErr("delete all",e); toast("Those takes couldn't be deleted. Try again"); }
+    try{ await removeAllMine(); toast("All your takes are deleted from this phone"); }catch(e){ logErr("delete all",e); toast("Those takes couldn't be deleted. Try again"); }
     st.lastTake=null; await refresh();
   }
   function whenText(at){

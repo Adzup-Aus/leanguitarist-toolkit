@@ -1725,6 +1725,18 @@ async function micBrowser(file) {
   });
 }
 const b10 = [];
+// what a saved take holds: it is decoded, and the loudest 2048 samples give its level and pitch
+async function takeSound(pg, id) {
+  return pg.evaluate(async (id) => {
+    const buf = await new Promise(r => { const q = indexedDB.open('lg_takes'); q.onsuccess = () => { const g = q.result.transaction('audio').objectStore('audio').get(id); g.onsuccess = () => r(g.result); g.onerror = () => r(null); }; q.onerror = () => r(null); });
+    if (!buf) return { peak: 0, pitch: 0, note: false };
+    const ac = new OfflineAudioContext(1, 48000, 48000); const ab = await ac.decodeAudioData(buf.slice(0)); const d = ab.getChannelData(0), W = 2048, sr = ab.sampleRate;
+    let best = 0, at = 0; for (let i = 0; i + W < d.length; i += 512) { let e = 0; for (let j = 0; j < W; j++) e += d[i + j] * d[i + j]; e = Math.sqrt(e / W); if (e > best) { best = e; at = i; } }
+    let bl = 0, bc = -1; for (let lag = Math.floor(sr / 1000); lag < Math.floor(sr / 80); lag++) { let c = 0; for (let j = 0; j + lag < W; j++) c += d[at + j] * d[at + j + lag]; if (c > bc) { bc = c; bl = lag; } }
+    const pitch = bl ? sr / bl : 0, notes = [196, 247, 294, 392];
+    return { peak: +best.toFixed(3), pitch: Math.round(pitch), note: notes.some(f => [f, f * 2, f / 2].some(g => Math.abs(pitch - g) / g < 0.05)) };
+  }, id);
+}
 try {
   const playFile = wavFile('lg-f10-play.wav', [['room', 3.5], ['notes', 4], ['room', 14]]);
   const quietFile = wavFile('lg-f10-quiet.wav', [['room', 30]]);
@@ -1758,6 +1770,8 @@ try {
   await p.waitForFunction(() => LGRec.state().phase === 'idle' && LGRec.state().takes >= 1, null, { timeout: 25000 });
   const t1 = await p.evaluate(async () => (await LGRec.list())[0]);
   row(t1 && t1.secs >= 3 && t1.secs <= 8 && t1.bytes > 1000, 'Record and listen: the take stops by itself when the playing stops, and is saved', t1 ? `${t1.secs} s, ${t1.bytes} bytes, ${t1.mime}` : 'no take');
+  const snd1 = t1 ? await takeSound(p, t1.id) : {};
+  row(snd1.peak > 0.03 && snd1.note, 'Record and listen: the saved take holds the notes that were played (level and pitch)', JSON.stringify(snd1));
   await sleep(700);
   const auto = await p.evaluate(() => ({ playing: LGRec.state().playing, media: window.__ct.media }));
   row(!!auto.playing, 'Record and listen: the take plays back by itself', JSON.stringify(auto));
@@ -1788,6 +1802,11 @@ try {
   // remove the second take so the counts below start from the kept one
   await p.evaluate(async () => { const l = await LGRec.list(); const x = l.find(t => !t.kept); if (x) { await LGRec.remove(x.id); await LGRec.remove(x.id); } });
   await sleep(300);
+  // the account changes while a take is recording: it stops and nothing is kept for either account
+  await p.click('#recStart');
+  await p.waitForFunction(() => LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  const mid = await p.evaluate(async () => { const me = sbUser; sbUser = { ...me, id: '00000000-0000-4000-8000-0000000000cc' }; await new Promise(r => setTimeout(r, 1600)); const st = LGRec.state(); const other = (await LGRec.list()).length; sbUser = me; await new Promise(r => setTimeout(r, 1300)); return { phase: st.phase, msg: st.msg, other, mine: (await LGRec.list()).length }; });
+  row(mid.phase === 'idle' && /not kept/.test(mid.msg) && mid.other === 0 && mid.mine === 1, 'Record and listen: when the account changes mid-take, the take stops and is not kept', JSON.stringify(mid));
   // the cap of 20: 19 more takes, then one more replaces the oldest take not kept (the kept one stays)
   await p.evaluate(async () => { const b = new Uint8Array(64).buffer; for (let i = 0; i < 19; i++) await LGRec._save({ id: 'ct' + i, owner: sbUser.id, at: Date.now() - 1e6 + i, kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, b); await LGRec.refresh(); });
   const r20 = await p.evaluate(async () => { const b = new Uint8Array(64).buffer; const r = await LGRec._save({ id: 'ct20', owner: sbUser.id, at: Date.now(), kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, b); const l = await LGRec.list(); return { n: l.length, dropped: r.dropped.map(x => x.id), keptStays: l.some(x => x.kept) }; });
@@ -1813,9 +1832,11 @@ try {
   await del.click(); await sleep(500);
   const after = await p.evaluate(async () => (await LGRec.list()).length);
   row(/Tap again/.test(asks) && after === 19, 'Record and listen: Delete asks for a second tap, then removes the take from the phone', `"${asks}", ${after} left`);
+  await p.evaluate(async () => { await LGRec._save({ id: 'ctOtherTab', owner: sbUser.id, at: Date.now(), kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, new Uint8Array(64).buffer); });   // saved in another tab: not in this list
   await p.click('.rec-delall'); await sleep(150); await p.click('.rec-delall'); await sleep(600);
   const none = await p.evaluate(async () => (await LGRec.list()).length);
-  row(none === 0 && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: Delete all removes every take', `${none} left`);
+  const audioLeft = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('lg_takes'); q.onsuccess = () => { const g = q.result.transaction('audio').objectStore('audio').count(); g.onsuccess = () => r(g.result); }; }));
+  row(none === 0 && audioLeft === 0 && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: Delete all removes every take, one saved in another tab too, and its sound', `${none} left, ${audioLeft} sounds left`);
   // play-along with Record on: the take starts with the music, ends when it stops, labelled with the song
   await p.evaluate(() => { switchTab('songs'); openPlayAlong(encodeURIComponent(songKey(SONGS[0]))); }); await sleep(500);
   await p.click('.rec-pachip'); await sleep(150);
@@ -1835,6 +1856,17 @@ try {
   await p.click('#paListen'); await sleep(800);
   row(await p.evaluate(() => !!LGRec.state().playing), 'Play along with Record: Listen back plays the take', String(await p.evaluate(() => LGRec.state().playing)));
   await p.evaluate(() => { LGRec.stopPlayback(); });
+  // Record turned off while the microphone is starting: the music plays once, nothing is recorded
+  const nOff = await p.evaluate(async () => (await LGRec.list()).length);
+  await p.evaluate(() => { window.__paPlays = []; const o = LGMic.open; window.__micOpen = o; LGMic.open = async (...a) => { await new Promise(r => setTimeout(r, 900)); return o(...a); }; });
+  await p.click('#paGo'); await sleep(150);
+  await p.click('.rec-pachip'); await sleep(1600);
+  const off = await p.evaluate(async () => ({ plays: window.__paPlays, playing: pa.playing, phase: LGRec.state().phase, on: LGRec.isOn() }));
+  await p.click('#paGo'); await sleep(500);
+  const offN = await p.evaluate(async () => (await LGRec.list()).length);
+  await p.evaluate(() => { LGMic.open = window.__micOpen; });
+  row(off.plays.length === 1 && off.playing && off.phase !== 'rec' && !off.on && offN === nOff, 'Play along with Record: turning Record off while the microphone starts plays the music once and records nothing', JSON.stringify({ ...off, newTakes: offN - nOff }));
+  await p.click('.rec-pachip'); await sleep(150);   // Record back on for the next check
   // hands-free: the song map plays to its end and the take is saved, with no tap
   const nBefore = await p.evaluate(async () => (await LGRec.list()).length);
   const song = await p.evaluate(() => { const s = SONGS.slice().sort((a, b) => a.progression.split('-').length - b.progression.split('-').length)[0]; closePlayAlong(); openPlayAlong(encodeURIComponent(songKey(s))); paSpeed(140); return s.title; });
@@ -1865,7 +1897,8 @@ try {
   const back = await k.evaluate(async () => (await LGRec.list())[0]);
   if (back) { await k.click(`#recPlay_${back.id}`); await sleep(1200); }
   const kp = await k.evaluate(() => ({ playing: LGRec.state().playing, t: ([...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')) || {}).currentTime }));
-  row(back && back.kept && kp.playing === back.id && kp.t > 0.3, 'Record and listen: a kept take is still there after the app is opened again, and plays', back ? `kept ${back.kept}, playing at ${kp.t && kp.t.toFixed(2)} s` : 'gone');
+  const sndK = back ? await takeSound(k, back.id) : {};
+  row(back && back.kept && kp.playing === back.id && kp.t > 0.3 && sndK.peak > 0.03 && sndK.note, 'Record and listen: a kept take is still there after the app is opened again, plays, and holds the notes', back ? `kept ${back.kept}, playing at ${kp.t && kp.t.toFixed(2)} s, ${JSON.stringify(sndK)}` : 'gone');
   if (back) { await k.click(`#recPlay_${back.id}`); await k.locator('.rec-del').first().click(); await sleep(150); await k.locator('.rec-del').first().click(); await sleep(500); }
   await fresh(k);
   await k.evaluate(() => switchTab('record')); await sleep(800);
