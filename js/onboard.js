@@ -21,6 +21,7 @@ const OB_CCF_LESSON1="https://m.leanguitarist.com/courses/products/801176bd-ac86
 const LGOnboard=(()=>{
   let readyFor="";          /* the account whose progress has fully arrived on this page */
   let rmAutoBusy=false;
+  let ccfFor="", ccf=false;  /* whether this account's buyer row lists Core Chord Formula */
 
   function uid(){ return (typeof plSignedIn==="function" && plSignedIn()) ? sbUser.id : ""; }
   function key(name,u){ return "lg_ob_"+name+":"+(u||uid()); }
@@ -136,7 +137,19 @@ const LGOnboard=(()=>{
   function reminderOk(){ setFlag("rm_seen",1); if(typeof renderHome==="function") renderHome(); }
 
   /* ---------- 3. The course: Start lesson 1 now ---------- */
+  async function readProducts(u,email){
+    try{
+      if(typeof opsCost==="function") opsCost("course: products");
+      const {data,error}=await sb.from("access").select("products").eq("email",email).maybeSingle();
+      if(error) throw error;
+      if(uid()!==u) return;
+      ccfFor=u; ccf=/core chord formula/i.test(String((data&&data.products)||""));
+      if(typeof renderHome==="function") renderHome();
+      if(typeof LGLessons!=="undefined") LGLessons.redrawRows();
+    }catch(e){ if(typeof opsErr==="function") opsErr("course: products",e); }
+  }
   function lesson1Html(where){
+    if(!uid() || ccfFor!==uid() || !ccf) return "";
     if(where==="home" && flag("l1_opened")) return "";
     return '<a class="card ob-l1" href="'+OB_CCF_LESSON1+'" target="_blank" rel="noopener" onclick="obLesson1Opened()">'+
       '<span class="k">The Core Chord Formula course</span>'+
@@ -154,6 +167,7 @@ const LGOnboard=(()=>{
     if(!user) return;
     const u=user.id, since=Date.now();
     rmAutoOn(user);
+    readProducts(u,String(user.email||"").trim().toLowerCase());
     const done=()=>{ if(uid()!==u) return; readyFor=u; if(typeof renderHome==="function") renderHome(); };
     (function wait(){
       if(uid()!==u) return;
