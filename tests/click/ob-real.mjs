@@ -53,7 +53,9 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
     const [tab] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }).catch(() => null), p.tap('.ob-l1')]);
     let where = '';
     if (tab) { await tab.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => null); await sleep(4000); where = tab.url(); await tab.screenshot({ path: shots + '/ob-11-portal.png' }).catch(() => null); await tab.close(); }
-    row(/^https:\/\/m\.leanguitarist\.com\//.test(where), 'Tapping the course card opens the members\' portal in a new tab', where.slice(0, 120));
+    const lessonPath = '/courses/products/801176bd-ac86-438e-969c-1a84a584a2fd/modules/32b95a88-27ed-4832-86be-7a3d7e9d6525/lessons/f3615b5f-5890-4ee9-8d32-49da215c6ca9';
+    let dest = ''; try { const u = new URL(where); dest = u.pathname === '/login' ? (u.searchParams.get('redirect') || '') : u.pathname; } catch (_) {}
+    row(/^https:\/\/m\.leanguitarist\.com\//.test(where) && dest === lessonPath, 'Tapping the course card opens the portal on Module 1, lesson 1 (directly, or its sign-in returning there)', where.slice(0, 160));
     await sleep(600);
     row(!/Start lesson 1 now/.test(await homeText(p)), 'Once tapped, the course card leaves Home');
   }
@@ -111,7 +113,11 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.evaluate(async () => { await sb.from('reminders').update({ saved: false, enabled: false }).eq('user_id', sbUser.id); });
   await sleep(500);
   row(await p.evaluate(() => timerOn), 'The Day 1 timer is running when Day 1 is ticked');
-  await p.evaluate(() => hmTickToday(1));
+  // another screen (the reminders screen) is open when Day 1 is ticked: the ask waits for it to close
+  await p.evaluate(() => openReminders()); await sleep(1500);
+  await p.evaluate(() => hmTickToday(1)); await sleep(2000);
+  row(await gateShows('reminders'), 'With another screen open, the ask does not cover it');
+  await p.evaluate(() => closeSignin());
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
   const ask = await p.evaluate(() => document.getElementById('siBody').innerText);
   row(/Want a reminder to practise\?/.test(ask) && /Switch on my reminder/.test(ask) && /Not now/.test(ask), 'No reminder yet: after the first plan day it asks to switch one on', ask.replace(/\s+/g, ' ').slice(0, 90));
@@ -132,9 +138,11 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.evaluate(() => hmTickToday(2)); await sleep(1500);
   row(await p.evaluate(() => document.getElementById('loginGate').style.display !== 'flex'), 'The second plan day does not ask again');
   // gap 5: 4 plan days ticked and an account 7 days old shows the teacher check card
-  await p.evaluate(() => { hmTickToday(3); hmTickToday(4); LGOnboard._setMade(Date.now() - 8 * 86400000); renderHome(); }); await sleep(800);
+  await p.evaluate(() => { hmTickToday(3); hmTickToday(4); LGOnboard._setMade(Date.now() - 7 * 86400000 + 60000); renderHome(); }); await sleep(800);
+  row(!/A week in/.test(await homeText(p)), '4 plan days, account 1 minute short of 7 days: no teacher check card yet');
+  await p.evaluate(() => { LGOnboard._setMade(Date.now() - 7 * 86400000); renderHome(); }); await sleep(500);
   t = await homeText(p);
-  row(/A week in\. Want a teacher's eye on your playing\?/.test(t) && /\$47/.test(t), 'Day 7 with 4 plan days ticked: the $47 teacher check card shows on Home');
+  row(/A week in\. Want a teacher's eye on your playing\?/.test(t) && /\$47/.test(t), 'Exactly 7 days with 4 plan days ticked: the $47 teacher check card shows on Home');
   await p.screenshot({ path: shots + '/ob-9-teacher.png', fullPage: true });
   await p.tap('.ob-tc .btn:not(.ghost)'); await sleep(600);
   const sh = await p.evaluate(() => ({ single: !!document.querySelector('#siBody .as-single'), txt: document.getElementById('siBody').innerText, open: document.getElementById('loginGate').style.display === 'flex' }));
@@ -144,7 +152,11 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   row(!/A week in/.test(await homeText(p)), 'Once opened, the card leaves Home');
   // a player with 3 plan days and a 7-day-old account: no card
   await p.evaluate(() => { localStorage.removeItem('lg_ob_tc_hide:' + sbUser.id); practiceDone[4] = false; renderHome(); }); await sleep(300);
-  row(!/A week in/.test(await homeText(p)), '3 plan days ticked: no teacher check card');
+  row(!/A week in/.test(await homeText(p)), '3 plan days ticked at 7 days: no teacher check card');
+  // Not now hides the card for good on this device
+  await p.evaluate(() => { practiceDone[4] = true; renderHome(); }); await sleep(300);
+  await p.tap('.ob-tc .btn.ghost'); await sleep(300);
+  row(!/A week in/.test(await homeText(p)), 'Not now hides the teacher check card');
   row(errs.length === 0, 'No script errors (non-course buyer)', errs.join(' | ').slice(0, 200));
   await ctx.close();
 }

@@ -178,37 +178,43 @@ const LGOnboard=(()=>{
 
   /* ---------- 4. The reminder ask after the first plan day ---------- */
   function planTicks(){ let n=0; if(typeof practiceDone!=="undefined") for(let d=1;d<=21;d++) if(practiceDone[d]) n++; return n; }
-  let askBusy=false;
-  /* toggleDay (js/practice.js) is wrapped below: every way of ticking a day passes through it. */
+  let askBusy=false, askFor="", askTries=0;
+  /* toggleDay (js/practice.js) is wrapped below: every way of ticking a day passes through it.
+     The ask stays pending for this account (on this page) until it has been shown, or the
+     player's saved choice to have it off is read: another open screen or a failed read tries
+     again a little later. */
   function afterTick(d){
     if(!uid() || typeof practiceDone==="undefined" || !practiceDone[d] || planTicks()!==1 || flag("rm_ask")) return;
-    setFlag("rm_ask",new Date().toISOString());
+    askFor=uid(); askTries=0;
     setTimeout(rmAsk,700); /* after the tick's own toast and any card closing */
   }
+  function askLater(){ if(askFor===uid() && ++askTries<40) setTimeout(rmAsk,3000); }
   async function rmAsk(){
-    const u=uid(); if(!u || askBusy) return;
+    const u=uid(); if(!u || askBusy || askFor!==u || flag("rm_ask")) return;
+    if(typeof gateOpen==="function" && gateOpen()) return askLater();
     askBusy=true;
     try{
       if(typeof opsCost==="function") opsCost("reminders: first-day ask");
-      const {data,error}=await sb.from("reminders").select("enabled,remind_at,saved").eq("user_id",u).maybeSingle();
+      const {data,error}=await sb.from("reminders").select("enabled,remind_at,saved,skip_if_practised").eq("user_id",u).maybeSingle();
       if(error) throw error;
       if(uid()!==u) return;
-      if(data && data.saved && !data.enabled) return; /* the player turned it off: leave it */
-      if(typeof gateOpen==="function" && gateOpen()) return;
+      if(data && data.saved && !data.enabled){ setFlag("rm_ask","off"); askFor=""; return; } /* the player turned it off: leave it */
+      if(typeof gateOpen==="function" && gateOpen()){ askBusy=false; return askLater(); }
       const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
+      setFlag("rm_ask",new Date().toISOString()); askFor="";
       const on=!!(data && data.saved && data.enabled);
       if(on){ setFlag("rm_seen",1); if(typeof renderHome==="function") renderHome(); } /* this card says it; the Home notice need not say it again */
       g.dataset.screen="obrmask";
       b.innerHTML=on
         ? '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Your reminder is set for '+esc(rmLabel(String(data.remind_at||RM_DEFAULT.remind_at).slice(0,5)))+'</h2>'+
-          '<p class="gatep">One short email on your practice days, skipped on a day you have already practised. Email only. Change it?</p>'+
+          '<p class="gatep">One short email on your practice days'+(data.skip_if_practised?', skipped on a day you have already practised':'')+'. Email only. Change it?</p>'+
           siBtn("Keep it","closeSignin()")+siBtn("Change it","closeSignin();openReminders()","ghost")
         : '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Want a reminder to practise?</h2>'+
           '<p class="gatep">One short email at '+esc(rmLabel(RM_DEFAULT.remind_at))+', Monday to Friday and Sunday, skipped on a day you have already practised. Email only. Turn it off any time.</p>'+
           siBtn("Switch on my reminder","obReminderAskOn()","","obAskOn")+siBtn("Choose a time","closeSignin();openReminders()","ghost")+siBtn("Not now","closeSignin()","ghost");
       g.style.display="flex";
       if(typeof syncGate==="function") syncGate();
-    }catch(e){ if(typeof opsErr==="function") opsErr("reminders: first-day ask",e); }
+    }catch(e){ if(typeof opsErr==="function") opsErr("reminders: first-day ask",e); askBusy=false; askLater(); }
     finally{ askBusy=false; }
   }
   async function askOn(){
@@ -218,8 +224,18 @@ const LGOnboard=(()=>{
       if(typeof opsCost==="function") opsCost("reminders: first-day ask on");
       const row={user_id:u, enabled:true, remind_at:RM_DEFAULT.remind_at, days:[...RM_DEFAULT.days],
                  time_zone:rmZone(), skip_if_practised:RM_DEFAULT.skip_if_practised, saved:true};
-      const {error}=await sb.from("reminders").upsert(row,{onConflict:"user_id"});
-      if(error) throw error;
+      /* only where nothing is saved yet: a reminder saved meanwhile (another device) is kept */
+      let res=await sb.from("reminders").upsert(row,{onConflict:"user_id",ignoreDuplicates:true}).select("user_id");
+      if(!res.error && !(res.data&&res.data.length)){
+        const upd=Object.assign({},row); delete upd.user_id;
+        res=await sb.from("reminders").update(upd).eq("user_id",u).eq("saved",false).select("user_id");
+      }
+      if(res.error) throw res.error;
+      if(!(res.data&&res.data.length)){
+        if(typeof closeSignin==="function") closeSignin();
+        if(typeof toast==="function") toast("You already have a reminder saved. See it in Reminders");
+        return;
+      }
       setFlag("rm_seen",1);
       if(typeof closeSignin==="function") closeSignin();
       if(typeof renderHome==="function") renderHome();
@@ -248,8 +264,8 @@ const LGOnboard=(()=>{
 
   /* ---------- the session ---------- */
   /* js/account.js calls this when the buyer check and the progress merge have passed. The
-     practice log's first read must arrive (it is waited for up to 60 s; if it never does, the Day 1
-     screen is not shown), so Day 1 never shows to a player whose minutes are still on their way. */
+     practice log's first read must arrive (it is waited for, however long it takes; until then
+     Home shows its normal screen), so Day 1 never shows to a player whose minutes are still on their way. */
   function sessionReady(user){
     if(!user) return;
     const u=user.id, since=Date.now();
@@ -259,10 +275,10 @@ const LGOnboard=(()=>{
     const done=()=>{ if(uid()!==u) return; readyFor=u; if(typeof renderHome==="function") renderHome(); };
     (function wait(){
       if(uid()!==u) return;
-      /* only a practice history that has arrived counts; no answer within 60 s: no Day 1 screen */
+      /* only a practice history that has arrived counts; until it does, Home shows its normal screen
+         (Day 1 as the next day) and the Day 1 screen waits. The practice log retries its own read. */
       if(typeof plLastPull!=="undefined" && plLastPull>=since) return done();
-      if(Date.now()-since>60000) return;
-      setTimeout(wait,300);
+      setTimeout(wait,Date.now()-since<10000?300:2000);
     })();
   }
 
