@@ -22,3 +22,10 @@
 .fl-ask b{display:block;font-size:15px}
 .fl-ask p{margin:4px 0 10px;color:var(--muted);font-size:13px}
 .fl-ask .btn{width:100%;justify-content:center;min-height:44px}
+
+/* the day-7 teacher check card on Home (gap 5) */
+.ob-tc{display:flex;flex-direction:column;gap:8px;border-color:var(--red)}
+.ob-tc .k{color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.ob-tc b{font-size:17px;line-height:1.3}
+.ob-tc small{color:var(--muted);font-size:12.5px;line-height:1.5}
+.ob-tc .ob-rmbtns .btn{min-height:44px;flex:1 1 auto;justify-content:center}

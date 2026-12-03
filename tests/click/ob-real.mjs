@@ -59,9 +59,13 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   const ticked = await p.evaluate(() => !!practiceDone[1]);
   t = await homeText(p);
   row(ticked && /Day 2: Second song/.test(t), 'Tick from the card ticks Day 1 and Home moves to Day 2');
-  // OK on the reminder notice hides it
-  await p.tap('.ob-rm .ob-rmok'); await sleep(300);
-  row(!/Your practice reminder is on/.test(await homeText(p)), 'OK hides the reminder notice');
+  // gap 4: right after the first plan day, the reminder (already on) is confirmed with its time
+  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
+  const ask = await p.evaluate(() => ({ s: document.getElementById('loginGate').dataset.screen, txt: document.getElementById('siBody').innerText }));
+  row(ask.s === 'obrmask' && /Your reminder is set for 7:30 pm/.test(ask.txt) && /Change it/.test(ask.txt), 'After the first plan day: the reminder is confirmed with its time and Change it', ask.txt.replace(/\s+/g, ' ').slice(0, 90));
+  await p.screenshot({ path: shots + '/ob-7-confirm.png' });
+  await p.tap('#siBody .btn:not(.ghost)'); await sleep(500);
+  row(!/Your practice reminder is on/.test(await homeText(p)), 'Keep it closes the card, and Home does not repeat the notice');
   // the Change or turn off path: the reminders screen opens with it on
   await p.evaluate(() => { localStorage.removeItem('lg_ob_rm_seen:' + sbUser.id); renderHome(); });
   await p.tap('.ob-rm .btn:not(.ob-rmok)'); await sleep(2500);
@@ -88,8 +92,36 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   const { ctx, p, errs } = await signIn(obUrl(tag + 'n2', false));
   await p.waitForSelector('.ob-start', { timeout: 20000 }).catch(() => null);
   await p.tap('.ob-start'); await sleep(2500);
-  const t = await homeText(p);
+  let t = await homeText(p);
   row(!/Start lesson 1 now/.test(t), 'Buyer whose row does not name Core Chord Formula sees no course card');
+  // gap 4 with no reminder yet: make the row unsaved (as for an account the auto switch-on missed), stop the timer, tick Day 1
+  await p.evaluate(async () => { await sb.from('reminders').update({ saved: false, enabled: false }).eq('user_id', sbUser.id); if (timerOn) hmTimer(); });
+  await sleep(500);
+  await p.evaluate(() => hmTickToday(1));
+  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
+  const ask = await p.evaluate(() => document.getElementById('siBody').innerText);
+  row(/Want a reminder for tomorrow\?/.test(ask) && /Switch on my reminder/.test(ask) && /Not now/.test(ask), 'No reminder yet: after the first plan day it asks to switch one on', ask.replace(/\s+/g, ' ').slice(0, 90));
+  await p.screenshot({ path: shots + '/ob-8-ask.png' });
+  await p.tap('#obAskOn'); await sleep(2500);
+  const r = await reminderRow(p);
+  row(r && r.enabled === true && r.saved === true && String(r.remind_at).startsWith('19:30'), 'Switch on my reminder saves it on with the defaults', JSON.stringify(r));
+  // a second tick never asks again
+  await p.evaluate(() => hmTickToday(2)); await sleep(1500);
+  row(await p.evaluate(() => document.getElementById('loginGate').style.display !== 'flex'), 'The second plan day does not ask again');
+  // gap 5: 4 plan days ticked and an account 7 days old shows the teacher check card
+  await p.evaluate(() => { hmTickToday(3); hmTickToday(4); LGOnboard._setMade(Date.now() - 8 * 86400000); renderHome(); }); await sleep(800);
+  t = await homeText(p);
+  row(/A week in\. Want a teacher's eye on your playing\?/.test(t) && /\$47/.test(t), 'Day 7 with 4 plan days ticked: the $47 teacher check card shows on Home');
+  await p.screenshot({ path: shots + '/ob-9-teacher.png', fullPage: true });
+  await p.tap('.ob-tc .btn:not(.ghost)'); await sleep(600);
+  const sh = await p.evaluate(() => ({ single: !!document.querySelector('#siBody .as-single'), txt: document.getElementById('siBody').innerText, open: document.getElementById('loginGate').style.display === 'flex' }));
+  row(sh.open && sh.single && /One teacher check/.test(sh.txt) && /45 minutes on Zoom/.test(sh.txt), 'See the teacher check opens the single $47 offer (non-member)', /Opening soon/.test(sh.txt) ? 'buy button: Opening soon (AS_CFG.live off)' : 'buy button live');
+  await p.screenshot({ path: shots + '/ob-10-offer.png' });
+  await p.evaluate(() => closeSignin()); await sleep(300);
+  row(!/A week in/.test(await homeText(p)), 'Once opened, the card leaves Home');
+  // a player with 3 plan days and a 7-day-old account: no card
+  await p.evaluate(() => { localStorage.removeItem('lg_ob_tc_hide:' + sbUser.id); practiceDone[4] = false; renderHome(); }); await sleep(300);
+  row(!/A week in/.test(await homeText(p)), '3 plan days ticked: no teacher check card');
   row(errs.length === 0, 'No script errors (non-course buyer)', errs.join(' | ').slice(0, 200));
   await ctx.close();
 }

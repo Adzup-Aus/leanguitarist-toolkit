@@ -56,6 +56,7 @@ function renderHome(){
     ${ob?LGOnboard.rmNoticeHtml():""}
     ${typeof flTodayCard==="function"?flTodayCard():""}
     ${ob?LGOnboard.lesson1Html("home"):""}
+    ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
     <div class="hm-stats">
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.streak.days}</b><span>day streak</span><small>${hmStreakLine(S.streak)}</small></button>

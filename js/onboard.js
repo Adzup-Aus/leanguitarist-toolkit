@@ -13,15 +13,23 @@
       "Start lesson 1 now" card on Home (until it is tapped) and a row on the Lessons tab open Module 1, lesson 1 in the members' portal directly,
       not the portal home. js/lessons.js asks for "Mark complete" when a lesson's video ends
       and the lesson is not ticked yet.
-   Loaded after reminders.js, practice-log.js and lessons.js, before home.js. */
+   4. The reminder ask (gap 4, Cliff's yes of 3 Dec 2026). Right after a player ticks their first
+      plan day: no reminder yet, ask to switch the email reminder on; reminder already on, confirm
+      it with its time and a way to change it. A reminder the player turned off is left alone.
+   5. The day-7 teacher check (gap 5). A player who has ticked 4 or more plan days and whose account
+      is 7 or more days old sees a Home card for the $47 teacher check (js/assess.js, openSingle),
+      until they open it or press Not now.
+   Loaded after reminders.js, practice-log.js, lessons.js and assess.js, before home.js. */
 
 const OB_NEW_DAYS=3;   /* "at sign-up": accounts made in the last 3 days */
+const OB_TC_TICKS=4, OB_TC_DAYS=7;  /* the day-7 teacher check: 4+ plan days ticked, account 7+ days old */
 const OB_CCF_LESSON1="https://m.leanguitarist.com/courses/products/801176bd-ac86-438e-969c-1a84a584a2fd/modules/32b95a88-27ed-4832-86be-7a3d7e9d6525/lessons/f3615b5f-5890-4ee9-8d32-49da215c6ca9";
 
 const LGOnboard=(()=>{
   let readyFor="";          /* the account whose progress has fully arrived on this page */
   let rmAutoBusy=false;
   let ccfFor="", ccf=false;  /* whether this account's buyer row lists Core Chord Formula */
+  let madeFor="", madeAt=0;  /* when this account was made */
 
   function uid(){ return (typeof plSignedIn==="function" && plSignedIn()) ? sbUser.id : ""; }
   function key(name,u){ return "lg_ob_"+name+":"+(u||uid()); }
@@ -159,6 +167,74 @@ const LGOnboard=(()=>{
   }
   function lesson1Opened(){ setFlag("l1_opened",new Date().toISOString()); setTimeout(()=>{ if(typeof renderHome==="function") renderHome(); },300); }
 
+  /* ---------- 4. The reminder ask after the first plan day ---------- */
+  function planTicks(){ let n=0; if(typeof practiceDone!=="undefined") for(let d=1;d<=21;d++) if(practiceDone[d]) n++; return n; }
+  let askBusy=false;
+  /* toggleDay (js/practice.js) is wrapped below: every way of ticking a day passes through it. */
+  function afterTick(d){
+    if(!uid() || typeof practiceDone==="undefined" || !practiceDone[d] || planTicks()!==1 || flag("rm_ask")) return;
+    setFlag("rm_ask",new Date().toISOString());
+    setTimeout(rmAsk,700); /* after the tick's own toast and any card closing */
+  }
+  async function rmAsk(){
+    const u=uid(); if(!u || askBusy) return;
+    askBusy=true;
+    try{
+      if(typeof opsCost==="function") opsCost("reminders: first-day ask");
+      const {data,error}=await sb.from("reminders").select("enabled,remind_at,saved").eq("user_id",u).maybeSingle();
+      if(error) throw error;
+      if(uid()!==u) return;
+      if(data && data.saved && !data.enabled) return; /* the player turned it off: leave it */
+      if(typeof gateOpen==="function" && gateOpen()) return;
+      const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
+      const on=!!(data && data.saved && data.enabled);
+      if(on) setFlag("rm_seen",1); /* this card says it; the Home notice need not say it again */
+      g.dataset.screen="obrmask";
+      b.innerHTML=on
+        ? '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Your reminder is set for '+esc(rmLabel(String(data.remind_at||RM_DEFAULT.remind_at).slice(0,5)))+'</h2>'+
+          '<p class="gatep">One short email on your practice days, skipped on a day you have already practised. Email only. Change it?</p>'+
+          siBtn("Keep it","closeSignin()")+siBtn("Change it","closeSignin();openReminders()","ghost")
+        : '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Want a reminder for tomorrow?</h2>'+
+          '<p class="gatep">One short email at '+esc(rmLabel(RM_DEFAULT.remind_at))+', Monday to Friday and Sunday, skipped on a day you have already practised. Email only. Turn it off any time.</p>'+
+          siBtn("Switch on my reminder","obReminderAskOn()","","obAskOn")+siBtn("Choose a time","closeSignin();openReminders()","ghost")+siBtn("Not now","closeSignin()","ghost");
+      g.style.display="flex";
+      if(typeof syncGate==="function") syncGate();
+    }catch(e){ if(typeof opsErr==="function") opsErr("reminders: first-day ask",e); }
+    finally{ askBusy=false; }
+  }
+  async function askOn(){
+    const u=uid(); if(!u) return;
+    const btn=document.getElementById("obAskOn"); if(btn){ btn.disabled=true; btn.textContent="Saving…"; }
+    try{
+      if(typeof opsCost==="function") opsCost("reminders: first-day ask on");
+      const row={user_id:u, enabled:true, remind_at:RM_DEFAULT.remind_at, days:[...RM_DEFAULT.days],
+                 time_zone:rmZone(), skip_if_practised:RM_DEFAULT.skip_if_practised, saved:true};
+      const {error}=await sb.from("reminders").upsert(row,{onConflict:"user_id"});
+      if(error) throw error;
+      if(typeof closeSignin==="function") closeSignin();
+      if(typeof toast==="function") toast("Reminder on: "+rmLabel(RM_DEFAULT.remind_at)+". Turn it off any time");
+    }catch(e){
+      if(typeof opsErr==="function") opsErr("reminders: first-day ask on",e);
+      if(btn){ btn.disabled=false; btn.textContent="Switch on my reminder"; }
+      if(typeof toast==="function") toast("That didn't save. Try again, or set it in Reminders");
+    }
+  }
+
+  /* ---------- 5. The day-7 teacher check ---------- */
+  function tcHtml(){
+    const u=uid();
+    if(!u || madeFor!==u || !madeAt || typeof LGAssess==="undefined" || !LGAssess.openSingle) return "";
+    if(flag("tc_hide") || planTicks()<OB_TC_TICKS || Date.now()-madeAt < OB_TC_DAYS*86400000) return "";
+    const c=LGAssess.cfg;
+    return '<div class="card ob-tc"><span class="k">'+esc(c.name)+' &middot; '+esc(c.single.price)+'</span>'+
+      '<b>A week in. Want a teacher\'s eye on your playing?</b>'+
+      '<small>'+c.minutes+' minutes on Zoom: a teacher watches you play and gives you a plan for what to work on next.</small>'+
+      '<div class="ob-rmbtns"><button class="btn" type="button" onclick="obTeacherCheck()">See the teacher check</button>'+
+      '<button class="btn ghost" type="button" onclick="obTeacherHide()">Not now</button></div></div>';
+  }
+  function tcOpen(){ setFlag("tc_hide","opened"); LGAssess.openSingle(); if(typeof renderHome==="function") renderHome(); }
+  function tcHide(){ setFlag("tc_hide","no"); if(typeof renderHome==="function") renderHome(); }
+
   /* ---------- the session ---------- */
   /* js/account.js calls this when the buyer check and the progress merge have passed. The
      practice log's first read is waited for (at most 8 s), so Day 1 never shows to a player
@@ -166,6 +242,7 @@ const LGOnboard=(()=>{
   function sessionReady(user){
     if(!user) return;
     const u=user.id, since=Date.now();
+    madeFor=u; madeAt=Date.parse(user.created_at)||0;
     rmAutoOn(user);
     readProducts(u,String(user.email||"").trim().toLowerCase());
     const done=()=>{ if(uid()!==u) return; readyFor=u; if(typeof renderHome==="function") renderHome(); };
@@ -177,7 +254,7 @@ const LGOnboard=(()=>{
   }
 
   return {showWelcome, welcomeHtml, startDay1, timerDone, tickFromTimer, rmNoticeHtml, reminderChange, reminderOk,
-          lesson1Html, lesson1Opened, sessionReady, _usedNothing:usedNothing, _isNewAccount:isNewAccount};
+          lesson1Html, lesson1Opened, sessionReady, afterTick, askOn, tcHtml, tcOpen, tcHide, _usedNothing:usedNothing, _isNewAccount:isNewAccount, _setMade:ms=>{ madeAt=ms; }};
 })();
 
 function obStartDay1(){ LGOnboard.startDay1(); }
@@ -185,3 +262,11 @@ function obTickFromTimer(d){ LGOnboard.tickFromTimer(d); }
 function obReminderChange(){ LGOnboard.reminderChange(); }
 function obReminderOk(){ LGOnboard.reminderOk(); }
 function obLesson1Opened(){ LGOnboard.lesson1Opened(); }
+function obReminderAskOn(){ LGOnboard.askOn(); }
+function obTeacherCheck(){ LGOnboard.tcOpen(); }
+function obTeacherHide(){ LGOnboard.tcHide(); }
+/* every plan-day tick passes through toggleDay (js/practice.js): ask about reminders after the first */
+if(typeof toggleDay==="function"){
+  const obToggleDay=toggleDay;
+  toggleDay=function(d){ obToggleDay(d); try{ LGOnboard.afterTick(d); }catch(_){} };
+}
