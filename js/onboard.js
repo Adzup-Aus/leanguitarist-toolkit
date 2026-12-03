@@ -131,7 +131,7 @@ const LGOnboard=(()=>{
     return '<div class="card ob-rm"><div class="ob-rmtxt"><b>Your practice reminder is on</b>'+
       '<small>One short email at '+esc(rmLabel(RM_DEFAULT.remind_at))+', '+days+'. No email on a day you have already practised. Email only.</small></div>'+
       '<div class="ob-rmbtns"><button class="btn ghost" type="button" onclick="obReminderChange()">Change or turn off</button>'+
-      '<button class="silink" type="button" onclick="obReminderOk()">OK</button></div></div>';
+      '<button class="btn ghost ob-rmok" type="button" onclick="obReminderOk()">Got it</button></div></div>';
   }
   function reminderChange(){ setFlag("rm_seen",1); if(typeof openReminders==="function") openReminders(); }
   function reminderOk(){ setFlag("rm_seen",1); if(typeof renderHome==="function") renderHome(); }
