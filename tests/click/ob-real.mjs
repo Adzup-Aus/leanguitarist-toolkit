@@ -100,7 +100,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.evaluate(() => hmTickToday(1));
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
   const ask = await p.evaluate(() => document.getElementById('siBody').innerText);
-  row(/Want a reminder for tomorrow\?/.test(ask) && /Switch on my reminder/.test(ask) && /Not now/.test(ask), 'No reminder yet: after the first plan day it asks to switch one on', ask.replace(/\s+/g, ' ').slice(0, 90));
+  row(/Want a reminder to practise\?/.test(ask) && /Switch on my reminder/.test(ask) && /Not now/.test(ask), 'No reminder yet: after the first plan day it asks to switch one on', ask.replace(/\s+/g, ' ').slice(0, 90));
   await p.screenshot({ path: shots + '/ob-8-ask.png' });
   await p.tap('#obAskOn'); await sleep(2500);
   const r = await reminderRow(p);
