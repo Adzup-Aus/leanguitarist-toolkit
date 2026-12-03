@@ -1,0 +1,86 @@
+# Requirements: Core Chord Formula and its order bumps inside the app
+
+Approved by Cliff on 3 December 2026. The plan and its clickable mock-up are at
+https://claude.ai/artifact/3JiZZNiuv6BznwC6gNT7bA (version 1.1, "Settled by you"). Built under the
+`adzup-app-build` skill (`Adzup-Aus/adzup-framework`, `Framework/App_Build/Feature_Into_Existing_App.md`)
+with `adzup-product-delivery` for the portal side.
+
+**This document is the memory of this build.** Every build session starts from this file, not from
+any chat, and updates its own row of the build tracker (section 6) before it ends. The rules of
+`docs/001-app-next-version-prd.md` section 8 (one feature per session, own branch and preview,
+click test, outside check, merge queue, reports up) hold here unchanged.
+
+## 1. Cliff's decisions, 3 December 2026
+
+- Move every Core Chord Formula lesson into the app, with its videos on Bunny Stream like the club
+  library. **Transcribe every video and save the transcript in Baserow like the club lessons**
+  (table 876, "Transcript" and "Captions (VTT)"), so they can be used wherever needed.
+- Move both order bumps too: Finger Autopilot and Rhythm Range System.
+- The portal lessons (m.leanguitarist.com) become buttons that open the same lesson in the app.
+  **All course tracking happens inside the app.**
+- Tell existing buyers by email.
+- The app's buyer list records **every purchase**, Finger Autopilot and Rhythm Range System included.
+- Emails go through the **main Resend account**.
+- The Vimeo login is Cliff's: the source videos come from Vimeo's downloads, with Cliff typing the
+  password when the browser asks.
+- **"I want one place to cross sell everything. The app is perfect for that."** The app becomes the
+  place every Lean Guitarist offer is shown and sold to buyers; the portal keeps the community and
+  links into the app (feature C5).
+
+## 2. What is there now (main, commit a3073aa)
+
+- The portal course: Start Here, Module 1 (2 lessons), Module 2 (3), Module 3 (1), Module 4 (2),
+  Bonus Vault. 8 Vimeo videos, 11,560 seconds (3 h 13 min). Finger Autopilot and Rhythm Range System
+  are one-lesson courses: 1,056 s and 2,545 s. Lesson words and video ids are in the import files of
+  the portal build (`~/.adzup-video-builds/lg-ghl-course/content/`, on the Mac, outside every repo).
+- The Bonus Vault holds 7 links: Printable Chord Chart, Song Library Catalog (104 songs), Sore Finger
+  Survival Kit, Daily Practice Tracker, Strumming Pattern Guide, Campfire Ready Checklist, and the
+  getting-started sheet with the E minor lesson (a sign-up page, not a file). The record:
+  `adzup-framework` `Projects/LEA112_Lean_Guitarist/Products/CCF_Core_Chord_Formula/Product_Info/LEA112_Course_Portal_Access.md`.
+- The app: the club library (FL), printables (FP), exercise ticks (FE) and tempo ladder (FM) are live.
+  `lessons` has `shelf` in (course, replay, training); the signed player address comes from a
+  security-definer function that checks the club or `lessons.free` (`docs/sql/004-fl-lessons.sql`).
+  Bunny library 825533, embed token authentication on.
+- The buyer list: `access`, one row per buyer email, copied by n8n `WvxWqs9KksQIG7fd` from Baserow
+  Buyers (table 857) and the GHL club subscription every 30 minutes. The app reads `email`,
+  `club_until`, `club_status` and `first_name` from it today.
+- Course tracking today: GHL workflow "LEA112 | Course - progress events to n8n (Core Chord Formula)"
+  into the daily engagement report (n8n `rRkcMOfHoM5eFXUK`).
+
+## 3. Features, one session each
+
+| # | Feature | Waits on | Done means |
+|---|---|---|---|
+| C0 | **Every purchase on the buyer list.** The copy job writes what each buyer owns into `access`, one entry per product from Baserow Buyers (Core Chord Formula, Finger Autopilot, Rhythm Range System and every other product sold), plus a database function the app and the lesson function can ask: "does this signed-in player own product X". Column names are this feature's choice and are written into section 4 | nothing | For 5 real buyers picked across products, the `access` row lists exactly the products their GHL orders show; a buyer who bought only Core Chord Formula is not shown owning a bump; counts per product equal the buyer tags in GHL (`ccf sale`, `finger autopilot`, `rhythm range system`) or each difference is explained |
+| C1 | **Intake: videos, transcripts and lesson cards.** The 10 videos downloaded from Vimeo (Cliff's login) and uploaded to Bunny library 825533; each transcribed (whisper, as the club intake did) with a VTT; 12 lesson cards in Baserow table 876 (Brand LEA112) carrying the product, module, order, title, the lesson's words from the portal, length, Bunny video id, transcript, captions, practice tool and setting where the lesson teaches one, and the downloads. The 6 PDF downloads into the app's private storage, under a folder per product | nothing | All 10 videos play on Bunny at their full length; every card has a transcript and captions; every lesson's words read back against its portal page; the 6 PDFs open from storage; the getting-started sheet stays a link |
+| C2 | **The course shelves in the app.** `lessons` gets a product (null for club lessons); the lesson and printable functions open a product lesson to its owners (C0's function), the club rule unchanged; a shelf per owned product at the top of Lessons, by module, with ticks, resume, "3 of 8 done", the Bonus Vault and Practise this; Home's Today's lesson points to the next course lesson for an owner. Lesson cards copied by the existing n8n job | C0, C1 | On the preview: a Core Chord Formula owner plays a lesson to 90% and it ticks on a second device; a club member who does not own the course sees it locked; a Finger Autopilot owner sees only that bump; a non-owner's request for a course video address or PDF is refused by the database; the club library still behaves as before (FL, FP, FE, FM tests pass); click test green; outside check passed |
+| C3 | **The engagement report reads the app.** n8n `rRkcMOfHoM5eFXUK` takes course starts, minutes, lessons done and drop-off by lesson from `lesson_progress`, beside the GHL workflow, marking the switch day | C2 live | Two weeks of daily reports where the app figures and the GHL figures for the same buyers are compared and every gap explained; then the GHL progress workflow is switched off and archived (JSON saved first) |
+| C4 | **The words and the switch.** Through `adzup-email-marketing` and `adzup-legal`: the announcement email to existing buyers, the 4 delivery emails in "FE - CCF and Bump - Delivery" pointing to the app, the portal's Start Here, each portal lesson replaced by one "Open this lesson in the app" button (the course, its thumbnails and the access workflows stay). Sent through the main Resend account over several days, checking its daily and monthly limits first; the sign-in code emails go through the same account. The promise check of `Course_in_Members_Portal.md` section 6 step 7 on every sales page, ad and email first | C2 live | Every word approved by Cliff and passed by the legal check; nothing sent before his yes; every portal lesson's button opens the right app lesson; the send log shows every buyer emailed once |
+| C5 | **The app as the one place to cross-sell.** Every Lean Guitarist offer shown to buyers inside the app, at its normal price from the Baserow Offers list (table 812), with its buy button to its checkout; owned products open, the rest locked cards; "Recommended next" at the natural points; the portal links into it. Its own plan and mock-up first, shown to Cliff; prices only from the Offers list (`Members_Hub.md` section 3); the offer check before go-live | C2 live | Cliff's yes to its plan; each card shows the Offers list price and promise and reaches the right checkout in Live mode (stopped before paying); an owner sees the product open; the offer check passes |
+
+Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
+
+## 4. Data
+
+- `access`: C0 adds what each buyer owns. (Names to be written here by C0.)
+- `lessons`: C2 adds the product a lesson belongs to; null means the club library.
+- `lesson_progress`, `exercise_progress`, `practice_log`: unchanged; they carry the course too.
+- Baserow table 876: C1 adds whatever field marks the product, if none exists.
+
+## 5. Needs confirmation
+
+- How Baserow Buyers (table 857) records order bumps today (C0 reads it first).
+- Which address the Supabase sign-in codes are sent from today, and whether that is the main Resend
+  account (C4).
+- Whether any live ad or page plays these Vimeo videos (C4, before anything on Vimeo changes).
+
+## 6. Build tracker
+
+| # | Status | Session | Pull request | Preview tested | Notes |
+|---|---|---|---|---|---|
+| C0 | Not started | | | | |
+| C1 | Not started | | | | |
+| C2 | Not started | | | | |
+| C3 | Not started | | | | |
+| C4 | Not started | | | | |
+| C5 | Not started | | | | |
