@@ -117,9 +117,11 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.evaluate(() => openReminders()); await sleep(1500);
   await p.evaluate(() => hmTickToday(1)); await sleep(2000);
   row(await gateShows('reminders'), 'With another screen open, the ask does not cover it');
-  await p.evaluate(() => closeSignin());
-  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
+  // the player reloads before the ask was shown: it comes back on the next visit
+  await p.reload(); await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && accessOk, null, { timeout: 60000 });
+  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 25000 }).catch(() => null);
   const ask = await p.evaluate(() => document.getElementById('siBody').innerText);
+  row(/Want a reminder to practise\?/.test(ask) && await gateShows('obrmask'), 'After a reload, the pending ask is shown', ask.replace(/\s+/g, ' ').slice(0, 40));
   row(/Want a reminder to practise\?/.test(ask) && /Switch on my reminder/.test(ask) && /Not now/.test(ask), 'No reminder yet: after the first plan day it asks to switch one on', ask.replace(/\s+/g, ' ').slice(0, 90));
   await p.screenshot({ path: shots + '/ob-8-ask.png' });
   await p.tap('#obAskOn'); await sleep(2500);
@@ -133,6 +135,13 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obtick', null, { timeout: 5000 }).catch(() => null);
   const g5 = await p.evaluate(() => document.getElementById('siBody').innerText);
   row(/5 minutes done/i.test(g5) && /Tick Day 2 done\?/.test(g5), 'A 5-minute run for Day 2: the card says 5 minutes and Day 2', g5.replace(/\s+/g, ' ').slice(0, 60));
+  await p.evaluate(() => closeSignin()); await sleep(300);
+  // the same run ends while another screen is open: the card waits and shows once it closes
+  await p.evaluate(() => { openReminders(); setTimer(5); startTimer(); timerStartAt -= 301000; }); await sleep(2500);
+  row(await gateShows('reminders'), 'Timer ends with another screen open: that screen stays');
+  await p.evaluate(() => closeSignin());
+  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obtick' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
+  row(await gateShows('obtick'), 'When it closes, the Tick Day 2 card shows');
   await p.evaluate(() => closeSignin()); await sleep(300);
   // a second tick never asks again
   await p.evaluate(() => hmTickToday(2)); await sleep(1500);

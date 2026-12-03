@@ -88,9 +88,14 @@ const LGOnboard=(()=>{
   }
   function timerDone(){
     const d=runDay; runDay=0;
-    if(!uid() || !d || typeof practiceDone==="undefined" || practiceDone[d]) return;
     const mins=Math.round(((typeof timerTotal!=="undefined"&&timerTotal)||600)/60);
-    if(typeof gateOpen==="function" && gateOpen()) return; /* another screen is up */
+    tickCard(d,mins,uid());
+  }
+  /* Another screen up: the card waits for it to close (same account, day still unticked, and no
+     new timer run started meanwhile). */
+  function tickCard(d,mins,u){
+    if(!u || u!==uid() || !d || typeof practiceDone==="undefined" || practiceDone[d] || runDay) return;
+    if(typeof gateOpen==="function" && gateOpen()){ setTimeout(()=>tickCard(d,mins,u),1500); return; }
     const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
     g.dataset.screen="obtick";
     b.innerHTML='<div class="k">'+mins+(mins===1?' minute':' minutes')+' done</div>'+
@@ -150,6 +155,17 @@ const LGOnboard=(()=>{
       '<div class="ob-rmbtns"><button class="btn ghost" type="button" onclick="obReminderChange()">Change or turn off</button>'+
       '<button class="btn ghost ob-rmok" type="button" onclick="obReminderOk()">Got it</button></div></div>';
   }
+  /* The notice says "on": once per visit, check it still is (an email's turn-off link, another
+     device). Off now: the notice is not shown again. */
+  async function noticeCheck(u){
+    if(flag("rm_auto")!=="on" || flag("rm_seen")) return;
+    try{
+      const {data,error}=await sb.from("reminders").select("enabled").eq("user_id",u).maybeSingle();
+      if(error) throw error;
+      if(uid()!==u) return;
+      if(!(data&&data.enabled)){ setFlag("rm_seen","off"); if(typeof renderHome==="function") renderHome(); }
+    }catch(e){ if(typeof opsErr==="function") opsErr("reminders: notice check",e); }
+  }
   function reminderChange(){ setFlag("rm_seen",1); if(typeof openReminders==="function") openReminders(); }
   function reminderOk(){ setFlag("rm_seen",1); if(typeof renderHome==="function") renderHome(); }
 
@@ -185,10 +201,14 @@ const LGOnboard=(()=>{
      again a little later. */
   function afterTick(d){
     if(!uid() || typeof practiceDone==="undefined" || !practiceDone[d] || planTicks()!==1 || flag("rm_ask")) return;
+    setFlag("rm_ask_pending",new Date().toISOString()); /* survives a reload: sessionReady resumes it */
     askFor=uid(); askTries=0;
     setTimeout(rmAsk,700); /* after the tick's own toast and any card closing */
   }
-  function askLater(){ if(askFor===uid() && ++askTries<40) setTimeout(rmAsk,3000); }
+  function resumeAsk(){ if(uid() && flag("rm_ask_pending") && !flag("rm_ask")){ askFor=uid(); askTries=0; setTimeout(rmAsk,2500); } }
+  /* an open screen: check again every 3 s for as long as it stays open (no network use);
+     a failed read: try again, at most 10 times on this visit (the next visit resumes it) */
+  function askLater(failed){ if(askFor!==uid()) return; if(failed && ++askTries>=10) return; setTimeout(rmAsk,3000); }
   async function rmAsk(){
     const u=uid(); if(!u || askBusy || askFor!==u || flag("rm_ask")) return;
     if(typeof gateOpen==="function" && gateOpen()) return askLater();
@@ -214,7 +234,7 @@ const LGOnboard=(()=>{
           siBtn("Switch on my reminder","obReminderAskOn()","","obAskOn")+siBtn("Choose a time","closeSignin();openReminders()","ghost")+siBtn("Not now","closeSignin()","ghost");
       g.style.display="flex";
       if(typeof syncGate==="function") syncGate();
-    }catch(e){ if(typeof opsErr==="function") opsErr("reminders: first-day ask",e); askBusy=false; askLater(); }
+    }catch(e){ if(typeof opsErr==="function") opsErr("reminders: first-day ask",e); askBusy=false; askLater(true); }
     finally{ askBusy=false; }
   }
   async function askOn(){
@@ -271,6 +291,8 @@ const LGOnboard=(()=>{
     const u=user.id, since=Date.now();
     madeFor=u; madeAt=Date.parse(user.created_at)||0;
     rmAutoOn(user);
+    resumeAsk();
+    noticeCheck(u);
     readProducts(u,String(user.email||"").trim().toLowerCase());
     const done=()=>{ if(uid()!==u) return; readyFor=u; if(typeof renderHome==="function") renderHome(); };
     (function wait(){
