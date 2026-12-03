@@ -57,7 +57,7 @@ const LGOnboard=(()=>{
       <ol class="ob-steps">
         <li>Press Start Day 1. A 10-minute timer starts.</li>
         <li>Follow today's steps with your guitar.</li>
-        <li>Tick Day 1 done. Day 2 is ready tomorrow.</li>
+        <li>Tick Day 1 done. Day 2 opens next.</li>
       </ol>
       <button class="btn ob-start" type="button" onclick="obStartDay1()">Start Day 1</button>
     </div>`;

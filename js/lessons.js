@@ -332,7 +332,7 @@ const LGLessons=(()=>{
   /* OB: the video reached its end and the lesson is not ticked: ask for Mark complete. */
   function askComplete(id){
     const box=document.getElementById("flAsk"); if(!box||isDone(id)) return;
-    box.innerHTML='<div class="card fl-ask" role="status"><b>Finished the lesson?</b><p>Mark it complete so your progress shows, here and on every device.</p>'+
+    box.innerHTML='<div class="card fl-ask" role="status"><b>Finished the lesson?</b><p>Mark it complete so your progress shows on every device you sign in on.</p>'+
       '<button class="btn" type="button" onclick="flAskComplete('+Number(id)+')">&#10003; Mark complete</button></div>';
   }
   function drawMeterFor(id){ cur={id, dur:(byId(id)||{}).seconds||0, last:null, play:0, player:null}; drawMeter(); }
