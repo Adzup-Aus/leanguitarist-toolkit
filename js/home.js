@@ -37,6 +37,9 @@ function renderHome(){
   const pd=hmPlanDay(), t=pd?PRACTICE[pd-1]:null, running=hmTimerRunning(), paused=hmPaused();
   const weekMin=S.weekMin;
   const signedIn=plSignedIn(), canSign=typeof SYNC_ON!=="undefined" && SYNC_ON;
+  /* OB (js/onboard.js): an account that has done nothing yet opens into Day 1, one button */
+  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=LGOnboard.welcomeHtml(); renderProgressCard(S); return; }
+  const ob=typeof LGOnboard!=="undefined";
   box.innerHTML=`
     <div class="tabhead"><div class="k">${HM_DAYS[wd]} ${now.getDate()} ${HM_MONTHS[now.getMonth()]}</div>
       <h2>${t?`Day ${pd}: ${esc(t[0])}`:"All 21 days done"}</h2></div>
@@ -50,7 +53,9 @@ function renderHome(){
       ${paused?`<button class="btn ghost hm-tick" onclick="setTimer(${HM_TIMER_MIN});renderHome()">Start over at ${HM_TIMER_MIN} minutes</button>`:""}
       ${t?`<button class="btn ghost hm-tick" onclick="hmTickToday(${pd})">&#10003; Tick day ${pd} done</button>`:""}
     </div>
+    ${ob?LGOnboard.rmNoticeHtml():""}
     ${typeof flTodayCard==="function"?flTodayCard():""}
+    ${ob?LGOnboard.lesson1Html("home"):""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
     <div class="hm-stats">
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.streak.days}</b><span>day streak</span><small>${hmStreakLine(S.streak)}</small></button>
