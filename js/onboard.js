@@ -197,7 +197,7 @@ const LGOnboard=(()=>{
       if(typeof gateOpen==="function" && gateOpen()) return;
       const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
       const on=!!(data && data.saved && data.enabled);
-      if(on) setFlag("rm_seen",1); /* this card says it; the Home notice need not say it again */
+      if(on){ setFlag("rm_seen",1); if(typeof renderHome==="function") renderHome(); } /* this card says it; the Home notice need not say it again */
       g.dataset.screen="obrmask";
       b.innerHTML=on
         ? '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Your reminder is set for '+esc(rmLabel(String(data.remind_at||RM_DEFAULT.remind_at).slice(0,5)))+'</h2>'+
