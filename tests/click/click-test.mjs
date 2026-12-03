@@ -1709,6 +1709,8 @@ function wavFile(name, parts) {
   for (const [kind, secs] of parts) {
     const n = Math.round(sr * secs), a = new Float32Array(n);
     if (kind === 'room') for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * 0.0006;
+    // a metronome click heard back through the phone's speaker: 50 ms, loud, every third of a second
+    if (kind === 'clicks') for (let i = 0; i < n; i++) { const t = (i / sr) % 0.333; a[i] = t < 0.05 ? 0.5 * Math.exp(-t * 60) * Math.sign(Math.sin(2 * Math.PI * 1000 * t)) : (Math.random() * 2 - 1) * 0.0006; }
     if (kind === 'notes') { const f = [196, 247, 294, 392]; for (let i = 0; i < n; i++) { const k = Math.floor(i / (sr * 0.5)), t = (i % (sr * 0.5)) / sr, fr = f[k % 4]; a[i] = 0.45 * Math.exp(-t * 3) * (Math.sin(2 * Math.PI * fr * t) + 0.5 * Math.sin(4 * Math.PI * fr * t)) / 1.5; } }
     segs.push(a);
   }
@@ -1739,7 +1741,7 @@ async function takeSound(pg, id) {
 }
 try {
   const playFile = wavFile('lg-f10-play.wav', [['room', 3.5], ['notes', 4], ['room', 14]]);
-  const quietFile = wavFile('lg-f10-quiet.wav', [['room', 30]]);
+  const quietFile = wavFile('lg-f10-quiet.wav', [['room', 1.5], ['clicks', 3], ['room', 26]]);   // clicks across the moment recording starts
   const bp = await micBrowser(playFile); b10.push(bp);
   const p = await makeWorker({ b: bp }); allSigned.push(p);
   const sent = [];
@@ -1848,13 +1850,16 @@ try {
   const plays = await p.evaluate(() => window.__paPlays);
   row(plays.length === 1 && plays[0] === 'rec' && await p.evaluate(() => pa.playing), 'Play along with Record: a double tap starts the music once, after the take is recording', JSON.stringify(plays));
   row(/Recording/.test(await p.textContent('#paTake')), 'Play along with Record: plays and records together', (await p.textContent('#paTake')).slice(0, 50));
-  await sleep(5000);
+  await sleep(8000);   // the microphone file's notes come 3.5 to 7.5 s after it opens
   await p.click('#paGo');
   await p.waitForSelector('#paListen', { timeout: 8000 });
   const pt = await p.evaluate(async () => ({ t: (await LGRec.list())[0], song: pa.song.title }));
   row(pt.t && pt.t.label === pt.song && pt.t.from === 'playalong' && pt.t.secs >= 4, 'Play along with Record: Stop ends the take, saved under the song\'s name', pt.t ? `"${pt.t.label}", ${pt.t.secs} s` : 'no take');
-  await p.click('#paListen'); await sleep(800);
-  row(await p.evaluate(() => !!LGRec.state().playing), 'Play along with Record: Listen back plays the take', String(await p.evaluate(() => LGRec.state().playing)));
+  const sndP = pt.t ? await takeSound(p, pt.t.id) : {};
+  row(sndP.peak > 0.03 && sndP.note, 'Play along with Record: the take holds the notes that were played', JSON.stringify(sndP));
+  await p.click('#paListen'); await sleep(1500);
+  const lb = await p.evaluate(() => { const a = [...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')); return { playing: LGRec.state().playing, t: a ? a.currentTime : 0, paused: a ? a.paused : true }; });
+  row(lb.playing === pt.t.id && !lb.paused && lb.t > 0.5, 'Play along with Record: Listen back plays that take (playback moves on)', `at ${lb.t.toFixed(2)} s`);
   await p.evaluate(() => { LGRec.stopPlayback(); });
   // Record turned off while the microphone is starting: the music plays once, nothing is recorded
   const nOff = await p.evaluate(async () => (await LGRec.list()).length);
@@ -1914,7 +1919,7 @@ try {
   await q.click('#micSheet button:has-text("Allow microphone")');
   await q.waitForFunction(() => LGRec.state().phase === 'idle' && /Nothing was heard/.test(LGRec.state().msg), null, { timeout: 30000 });
   const qn = await q.evaluate(async () => (await LGRec.list()).length);
-  row(qn === 0, 'Record and listen: when nothing is heard for 20 s, it stops and keeps nothing', `${qn} takes; "${(await q.textContent('#recMsg')).slice(0, 50)}"`);
+  row(qn === 0, 'Record and listen: when only count-in clicks and the room are heard, it stops after 20 s and keeps nothing', `${qn} takes; "${(await q.textContent('#recMsg')).slice(0, 50)}"`);
 } catch (e) { row(false, 'Record and listen checks', String(e.message || e).split('\n')[0]); }
 for (const b of b10) await b.close().catch(() => {});
 

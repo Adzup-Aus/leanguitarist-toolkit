@@ -190,6 +190,8 @@
     cancelAnimationFrame(raf);
     const was=st.playing; st.playing=null;
     if(el){ try{ el.pause(); }catch(_){} }
+    /* let go of the take's sound in the page, so a deleted take isn't held in memory */
+    if(url){ if(el){ try{ el.removeAttribute("src"); el.load(); }catch(_){} } URL.revokeObjectURL(url); url=null; }
     if(was&&!quiet) render();
   }
 
@@ -222,14 +224,17 @@
     if(my!==st.gen) return false;
     if(!ok){ st.msg="Recording needs the microphone. You can switch it on in Privacy settings."; return false; }
     st.mime=pickMime();
+    let inp=null;
     try{
-      st.input=await LGMic.open({fftSize:2048,onEnd:r=>{ st.input=null; if(st.phase==="count"||st.phase==="rec") finish(r==="hidden"?"left":"micoff"); }});
+      /* kept local until this start is known to be current: an older open that answers late can't replace a newer one */
+      inp=await LGMic.open({fftSize:2048,onEnd:r=>{ if(st.input!==inp) return; st.input=null; if(st.phase==="count"||st.phase==="rec") finish(r==="hidden"?"left":"micoff"); }});
     }catch(e){
       if(e&&e.name!=="AbortError") logErr("microphone",e);
       if(my===st.gen) st.msg="The microphone didn't start. Close other apps that use it, then try again.";
       return false;
     }
-    if(my!==st.gen||!st.input.stream){ if(st.input){ try{st.input.close()}catch(_){} st.input=null; } if(my===st.gen) st.msg="Recording isn't available in this browser."; return false; }
+    if(my!==st.gen||!inp.stream){ try{ inp.close(); }catch(_){} if(my===st.gen) st.msg="Recording isn't available in this browser."; return false; }
+    st.input=inp;
     return true;
   }
   function makeRecorder(){
@@ -272,14 +277,16 @@
     if(!isFinite(st.floor)) st.floor=-70;
     try{ st.rec=makeRecorder(); st.rec.start(1000); }
     catch(e){ logErr("start recording",e); closeInput(); st.phase="idle"; st.msg="Recording didn't start on this device."; render(); return; }
-    st.phase="rec"; st.recStart=performance.now()/1000; st.heard=false; st.lastSound=st.recStart;
+    st.phase="rec"; st.recStart=performance.now()/1000; st.heard=false; st.loudRun=0; st.lastSound=st.recStart;
     render();
     st.poll=setInterval(()=>watch(my),50);
   }
   function watch(my){
     if(my!==st.gen||st.phase!=="rec") return;
     const now=performance.now()/1000, db=level(), el=now-st.recStart;
-    if(loud(db)){ st.heard=true; st.lastSound=now; }
+    /* playing starts only after sound lasts 3 checks in a row (about 150 ms): a count-in click heard
+       through the phone's own speaker is about 50 ms, so it never counts as playing */
+    if(loud(db)){ st.loudRun=(st.loudRun||0)+1; if(st.heard||st.loudRun>=3){ st.heard=true; st.lastSound=now; } } else st.loudRun=0;
     const m=$("recLevel"); if(m) m.style.width=Math.max(0,Math.min(100,(db+70)*1.6))+"%";
     const tm=$("recClock"); if(tm) tm.textContent=fmtSecs(el);
     if(el>=MAX_SECS){ finish("max"); return; }
@@ -296,6 +303,7 @@
     if(st.phase==="ask"){ st.gen++; st.phase="idle"; closeInput(); if(typeof LGMic!=="undefined") LGMic.cancel(); render(); return; }
     if(st.phase==="count"){ st.gen++; st.phase="idle"; closeInput(); if(why==="stop") st.msg="Stopped before recording began. Nothing was kept."; render(); return; }
     if(st.phase!=="rec") return;
+    if(owner()!==st.recOwner){ discard(); return; }   /* the account changed before the watch saw it: nothing is kept */
     st.gen++;
     const now=performance.now()/1000, rawSecs=now-st.recStart;
     /* a take that ended by itself on quiet loses its silent tail (it still plays a little of it) */
@@ -318,6 +326,7 @@
         kind, label:from==="playalong"&&song?song.title:null, song:song?song.title:null, from,
         secs:Math.round(secs*10)/10, mime:blob.type, bytes:blob.size, kept:false};
       let res=null, err=null;
+      if(owner()!==meta.owner){ st.phase="idle"; const m="The account on this phone changed, so that take was not kept."; if(from==="playalong") paNote(m); else st.msg=m; render(); return; }
       if(buf) try{ res=await save(meta,buf); }catch(e){ err=e; }
       st.phase="idle";
       if(!res){
