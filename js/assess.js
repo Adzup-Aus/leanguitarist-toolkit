@@ -113,7 +113,7 @@ const LGAssess=(()=>{
   /* the offers sheet is for members: it closes if club access ends while it is open */
   function offersClose(){
     const g=document.getElementById("loginGate"), b=document.getElementById("siBody");
-    if(!member()&&g&&b&&g.style.display!=="none"&&b.querySelector(".as-sheet:not(.as-manage)")&&typeof closeSignin==="function") closeSignin();
+    if(!member()&&g&&b&&g.style.display!=="none"&&b.querySelector(".as-sheet:not(.as-manage):not(.as-single)")&&typeof closeSignin==="function") closeSignin();
   }
 
   /* ---------- the sheet ---------- */
@@ -128,6 +128,17 @@ const LGAssess=(()=>{
       '<h2 class="gateh" id="siTitle">Get a teacher\'s plan for your next level</h2>'+
       '<p class="gatep">A Lean Guitarist teacher watches you play, answers your questions and tells you what to fix and what to practise to reach the next level.</p>'+
       offers()+guide()+siBtn("Not now","closeSignin()","ghost"));
+  }
+
+  /* The single teacher check on its own, for any signed-in player (js/onboard.js, the day-7 card for
+     players who have ticked 4 or more plan days). The same offer, price and buy link as above. */
+  function openSingle(){
+    sheet('<div class="k as-sheet as-single">'+esc(AS_CFG.name)+'</div>'+
+      '<h2 class="gateh" id="siTitle">A week in. Want a teacher\'s eye on your playing?</h2>'+
+      '<div class="as-opt"><div class="as-row"><b>One teacher check</b><span class="as-price">'+AS_CFG.single.price+'</span></div>'+
+        '<p>'+AS_CFG.minutes+' minutes on Zoom. A teacher watches you play, answers your questions and gives you a plan for what to work on next.</p>'+
+        buy(AS_CFG.single,"Book my teacher check")+'<p class="as-usd">'+AS_USD+'</p></div>'+
+      guide()+siBtn("Not now","closeSignin()","ghost"));
   }
 
   /* ---------- the cancel steps ---------- */
@@ -207,7 +218,7 @@ const LGAssess=(()=>{
     manage(member()?manageStep:"");
   }
 
-  return { extras, refresh, open, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
+  return { extras, refresh, open, openSingle, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
 })();
 
 function asLessonExtras(l){ return LGAssess.extras(l); }
