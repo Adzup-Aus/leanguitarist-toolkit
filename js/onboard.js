@@ -9,8 +9,8 @@
       (7:30 pm in this device's time zone, Monday to Friday and Sunday, skipped on a day
       already practised). Email only. Home says so once, with a way to change it or turn it
       off; the reminders screen and the link in every email still turn it off.
-   3. The Core Chord Formula course. A "Start lesson 1 now" card on Home (until it is tapped)
-      and a row on the Lessons tab open Module 1, lesson 1 in the members' portal directly,
+   3. The Core Chord Formula course. For a buyer whose buyer-list row names the course, a
+      "Start lesson 1 now" card on Home (until it is tapped) and a row on the Lessons tab open Module 1, lesson 1 in the members' portal directly,
       not the portal home. js/lessons.js asks for "Mark complete" when a lesson's video ends
       and the lesson is not ticked yet.
    Loaded after reminders.js, practice-log.js and lessons.js, before home.js. */
