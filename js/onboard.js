@@ -194,7 +194,7 @@ const LGOnboard=(()=>{
         ? '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Your reminder is set for '+esc(rmLabel(String(data.remind_at||RM_DEFAULT.remind_at).slice(0,5)))+'</h2>'+
           '<p class="gatep">One short email on your practice days, skipped on a day you have already practised. Email only. Change it?</p>'+
           siBtn("Keep it","closeSignin()")+siBtn("Change it","closeSignin();openReminders()","ghost")
-        : '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Want a reminder for tomorrow?</h2>'+
+        : '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Want a reminder to practise?</h2>'+
           '<p class="gatep">One short email at '+esc(rmLabel(RM_DEFAULT.remind_at))+', Monday to Friday and Sunday, skipped on a day you have already practised. Email only. Turn it off any time.</p>'+
           siBtn("Switch on my reminder","obReminderAskOn()","","obAskOn")+siBtn("Choose a time","closeSignin();openReminders()","ghost")+siBtn("Not now","closeSignin()","ghost");
       g.style.display="flex";
@@ -211,7 +211,9 @@ const LGOnboard=(()=>{
                  time_zone:rmZone(), skip_if_practised:RM_DEFAULT.skip_if_practised, saved:true};
       const {error}=await sb.from("reminders").upsert(row,{onConflict:"user_id"});
       if(error) throw error;
+      setFlag("rm_seen",1);
       if(typeof closeSignin==="function") closeSignin();
+      if(typeof renderHome==="function") renderHome();
       if(typeof toast==="function") toast("Reminder on: "+rmLabel(RM_DEFAULT.remind_at)+". Turn it off any time");
     }catch(e){
       if(typeof opsErr==="function") opsErr("reminders: first-day ask on",e);
