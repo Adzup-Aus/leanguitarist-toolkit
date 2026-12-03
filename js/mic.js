@@ -245,7 +245,7 @@
       (st==="unsupported"?'':'<button type="button" class="micsw" role="switch" aria-checked="'+(on&&st!=="blocked")+'" aria-label="Use the microphone" onclick="LGMic._toggle()"></button>')+'</div>'+
       (st==="blocked"?blockedHelp():'')+
       '<h3 class="mich3">What happens to the sound</h3>'+STAYS+
-      '<h3 class="mich3">What is kept</h3><p class="micp">Your choice on this switch, on this device. Takes you record in Record and listen stay on this device only (up to 20), until you delete them there.</p>'+
+      '<h3 class="mich3">What is kept</h3><p class="micp">Your choice on this switch, on this device. Takes you record in Record and listen stay on this device only: up to 20, a new one replacing your oldest take not marked Keep, until you delete them there.</p>'+
       '<h3 class="mich3">Camera</h3><p class="micp">Not used. If camera features come later, each will be its own choice, off until you turn it on.</p>'+
       '<p class="micsmall">Turning this off stops the app listening. To remove the browser\'s own permission too, use your browser\'s settings for this website. See our <a href="'+POLICY+'" target="_blank" rel="noopener">Privacy policy</a>.</p>'+
       '<button type="button" class="btn micbtn" onclick="LGMic._closePrivacy()">Done</button>';

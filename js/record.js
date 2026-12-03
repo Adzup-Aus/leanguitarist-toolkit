@@ -35,7 +35,7 @@
     autoPlay:LS.get("lg_rec_autoplay",true)!==false,
     takes:[], loaded:false, msg:"", gen:0, input:null, rec:null, chunks:[], mime:"",
     from:"tool", song:null, recStart:0, heard:false, lastSound:0, floor:0, levels:[], poll:null,
-    countTimers:[], confirmDel:null, confirmAll:false, playing:null, lastTake:null, paMsg:""};
+    countTimers:[], recOwner:null, listOwner:undefined, confirmDel:null, confirmAll:false, playing:null, lastTake:null, paMsg:""};
 
   /* ---------- what this browser can do ---------- */
   function micOk(){ return typeof LGMic!=="undefined" && LGMic.state()!=="unsupported"; }
@@ -81,26 +81,43 @@
     const me=owner();
     return listAll().then(rows=>rows.filter(x=>(x.owner||null)===me).sort((a,b)=>b.at-a.at));
   }
-  function getAudio(id){ return tx(["audio"],"readonly",(t,out)=>{ const r=t.objectStore("audio").get(id); r.onsuccess=()=>{ out.v=r.result; }; }); }
-  /* saves a take; past MAX, the oldest take not kept goes. Resolves {take, dropped} */
-  async function save(meta,buf){
-    const mine=await list();
-    if(mine.length>=MAX && mine.every(x=>x.kept)) throw Object.assign(new Error("all kept"),{name:"AllKept"});
-    const unkept=mine.filter(x=>!x.kept).sort((a,b)=>a.at-b.at);
-    const drop=mine.length>=MAX?unkept.slice(0,mine.length-MAX+1):[];
-    meta.n=mine.reduce((m,x)=>Math.max(m,x.n||0),0)+1;
-    await tx(["meta","audio"],"readwrite",t=>{
-      t.objectStore("meta").put(meta); t.objectStore("audio").put(buf,meta.id);
-      drop.forEach(x=>{ t.objectStore("meta").delete(x.id); t.objectStore("audio").delete(x.id); });
-    });
-    return {take:meta,dropped:drop};
+  /* the sound of a take, only for the player it belongs to */
+  function getAudio(id){
+    const me=owner();
+    return tx(["meta","audio"],"readonly",(t,out)=>{ const m=t.objectStore("meta").get(id);
+      m.onsuccess=()=>{ if(!m.result||(m.result.owner||null)!==me) return; const r=t.objectStore("audio").get(id); r.onsuccess=()=>{ out.v=r.result; }; }; });
   }
-  function removeIds(ids){ return tx(["meta","audio"],"readwrite",t=>{ ids.forEach(id=>{ t.objectStore("meta").delete(id); t.objectStore("audio").delete(id); }); }); }
+  /* saves a take; past MAX, the oldest take not kept goes. Resolves {take, dropped} */
+  /* one read-write transaction: the count, the choice of what goes and the write can't be split by another tab */
+  async function save(meta,buf){
+    const r=await tx(["meta","audio"],"readwrite",(t,out)=>{
+      const ms=t.objectStore("meta"), q=ms.getAll();
+      q.onsuccess=()=>{
+        const mine=(q.result||[]).filter(x=>(x.owner||null)===(meta.owner||null));
+        if(mine.length>=MAX && mine.every(x=>x.kept)){ out.v={allKept:true}; return; }
+        const unkept=mine.filter(x=>!x.kept).sort((a,b)=>a.at-b.at);
+        const drop=mine.length>=MAX?unkept.slice(0,mine.length-MAX+1):[];
+        meta.n=mine.reduce((m,x)=>Math.max(m,x.n||0),0)+1;
+        ms.put(meta); t.objectStore("audio").put(buf,meta.id);
+        drop.forEach(x=>{ ms.delete(x.id); t.objectStore("audio").delete(x.id); });
+        out.v={take:meta,dropped:drop};
+      };
+    });
+    if(!r||r.allKept) throw Object.assign(new Error("all kept"),{name:"AllKept"});
+    return r;
+  }
+  /* deletes only takes that belong to the player now signed in on this page */
+  function removeIds(ids){
+    const me=owner();
+    return tx(["meta","audio"],"readwrite",t=>{ const ms=t.objectStore("meta");
+      ids.forEach(id=>{ const r=ms.get(id); r.onsuccess=()=>{ if(r.result&&(r.result.owner||null)===me){ ms.delete(id); t.objectStore("audio").delete(id); } }; }); });
+  }
   function setKept(id,kept){
     return tx(["meta"],"readwrite",t=>{ const s=t.objectStore("meta"), r=s.get(id); r.onsuccess=()=>{ const m=r.result; if(m&&(m.owner||null)===owner()){ m.kept=!!kept; s.put(m); } }; });
   }
   async function refresh(){
-    try{ st.takes=await list(); st.loaded=true; }
+    const me=owner();
+    try{ st.takes=await list(); st.loaded=true; st.listOwner=me; }
     catch(e){ logErr("list",e); st.takes=[]; st.loaded=true; st.msg="This browser won't keep takes (its storage is switched off, as in some private windows)."; }
     render();
   }
@@ -119,7 +136,7 @@
     el.setAttribute("playsinline",""); el.setAttribute("webkit-playsinline",""); el.preload="auto"; el.disableRemotePlayback=true;
     el.setAttribute("aria-hidden","true");
     el.style.cssText="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none";
-    el.addEventListener("ended",()=>{ if(st.playing) stopPlayback(); });
+    el.addEventListener("ended",()=>{ if(st.playing&&!st.playing.loading&&url&&el.src===url) stopPlayback(); });  /* not the unlock clip's end */
     el.addEventListener("error",()=>{ if(st.playing&&el.src&&el.src!==SILENT){ logErr("playback",el.error||new Error("media error")); stopPlayback(); toast("That take wouldn't play on this device"); } });
     (document.body||document.documentElement).appendChild(el);
     return el;
@@ -131,6 +148,7 @@
     try{ a.src=SILENT; const p=a.play(); if(p&&p.then) p.then(()=>{ if(!st.playing) a.pause(); }).catch(()=>{}); }catch(_){}
   }
   async function play(id){
+    if(ownerChanged()){ await accountChanged(); return; }
     const t=st.takes.find(x=>x.id===id); if(!t) return;
     if(st.playing&&st.playing.id===id){ stopPlayback(); return; }
     stopPlayback(true);
@@ -157,7 +175,7 @@
     cancelAnimationFrame(raf);
     const p=st.playing; if(!p||!el) return;
     const cur=el.currentTime||0;
-    if(!p.loading && cur>=p.secs+TAIL){ stopPlayback(); return; }
+    if(!p.loading && el.src===url && cur>=p.secs+TAIL){ stopPlayback(); return; }
     const bar=$("recBar_"+p.id); if(bar) bar.style.width=Math.min(100,100*cur/Math.max(0.5,p.secs))+"%";
     const tm=$("recTime_"+p.id); if(tm) tm.textContent=fmtSecs(cur)+" / "+fmtSecs(p.secs);
     raf=requestAnimationFrame(tick);
@@ -226,7 +244,7 @@
     stopPlayback(true);
     if(typeof seqStop==="function") seqStop();
     ensureAudio(); unlockEl();            /* inside the tap */
-    const my=++st.gen; st.from="tool"; st.song=null;
+    const my=++st.gen; st.from="tool"; st.song=null; st.recOwner=owner();
     st.phase="ask"; render();
     if(!(await freeSpace())){ if(my===st.gen){ st.phase="idle"; st.msg="You've kept "+MAX+" takes. Delete one (or untick Keep on one) to record a new take."; render(); } return; }
     const ok=await arm(my);
@@ -239,7 +257,7 @@
     const beat=60/COUNT_BPM, t0=ctx.currentTime+0.15;
     for(let i=0;i<4;i++){ click(t0+i*beat,i===0); st.countTimers.push(setTimeout(()=>{ const c=$("recCount"); if(c) c.textContent=String(4-i); },(0.15+i*beat)*1000)); }
     st.poll=setInterval(()=>{ st.levels.push(level()); },50);
-    st.countTimers.push(setTimeout(()=>{ if(my===st.gen&&st.phase==="count") begin(my); },(0.15+4*beat)*1000));
+    st.countTimers.push(setTimeout(()=>{ if(my===st.gen&&st.phase==="count") begin(my); },(0.15+3*beat)*1000));  /* on the 1, with the 4th click */
   }
   function begin(my){
     clearInterval(st.poll);
@@ -290,7 +308,7 @@
       }
       const blob=new Blob(parts,{type:(rec&&rec.mimeType)||st.mime||"audio/webm"});
       let buf; try{ buf=await blob.arrayBuffer(); }catch(e){ logErr("read recording",e); }
-      const meta={id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), owner:owner(), at:Date.now(),
+      const meta={id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), owner:st.recOwner, at:Date.now(),  /* the player who started it */
         kind, label:from==="playalong"&&song?song.title:null, song:song?song.title:null, from,
         secs:Math.round(secs*10)/10, mime:blob.type, bytes:blob.size, kept:false};
       let res=null, err=null;
@@ -312,7 +330,8 @@
       if(st.autoPlay&&(why==="quiet"||why==="max"||why==="stop")&&isShown()) play(res.take.id);
     };
     try{
-      if(rec&&rec.state!=="inactive"){ rec.onstop=()=>{ done(); }; rec.stop(); }
+      /* a short wait after stop: some Safari versions hand over the last piece of sound just after "stop" */
+      if(rec&&rec.state!=="inactive"){ rec.onstop=()=>{ setTimeout(done,120); }; try{ rec.requestData(); }catch(_){} rec.stop(); }
       else done();
     }catch(e){ logErr("stop recording",e); done(); }
   }
@@ -334,10 +353,12 @@
   }
   /* Play along pressed with Record on: the microphone first (asked once), then the music and the take together */
   async function paStart(playFn){
-    if(!paRec||st.phase!=="idle"){ playFn(); return; }
+    if(!paRec){ playFn(); return; }
+    if(st.phase==="ask") return;            /* a second tap while the microphone starts: the first tap starts both */
+    if(st.phase!=="idle"){ paNote("The last take is still saving. Playing without recording."); playFn(); return; }
     if(!supported()){ paNote("Recording isn't available in this browser. Playing without recording."); playFn(); return; }
     stopPlayback(true); ensureAudio(); unlockEl();
-    const my=++st.gen; st.from="playalong"; st.song=(typeof pa!=="undefined"&&pa.song)||null; st.phase="ask";
+    const my=++st.gen; st.from="playalong"; st.song=(typeof pa!=="undefined"&&pa.song)||null; st.phase="ask"; st.recOwner=owner();
     paNote("Getting the microphone ready...");
     if(!(await freeSpace())){ if(my===st.gen){ st.phase="idle"; paNote("You've kept "+MAX+" takes. Delete one in Tools, Record and listen, to record again. Playing without recording."); playFn(); } return; }
     const ok=await arm(my);
@@ -354,17 +375,24 @@
   function paStopped(){ if(st.from==="playalong"&&(st.phase==="rec"||st.phase==="ask")) finish("playalong"); }
   function allTakes(){ if(typeof closePlayAlong==="function") closePlayAlong(); open(); }
 
+  /* ---------- another account signed in on this page ---------- */
+  function ownerChanged(){ return st.loaded && st.listOwner!==undefined && st.listOwner!==owner(); }
+  async function accountChanged(){ stopPlayback(true); st.confirmDel=null; st.confirmAll=false; st.lastTake=null; st.msg=""; st.takes=[]; await refresh(); }
+  setInterval(()=>{ if(ownerChanged()&&(isShown()||st.playing)) accountChanged(); },1000);
+
   /* ---------- the screen ---------- */
   function isShown(){ const s=$("t-record"); return !!(s&&s.classList.contains("active")); }
   function open(){ if(typeof switchTab==="function") switchTab("record"); }
   function setKind(k){ if(!kindOk(k)||st.phase!=="idle") return; st.kind=k; LS.set("lg_rec_kind",k); render(); }
   function setAuto(){ st.autoPlay=!st.autoPlay; LS.set("lg_rec_autoplay",st.autoPlay); render(); }
   async function keep(id){
+    if(ownerChanged()){ await accountChanged(); return; }
     const t=st.takes.find(x=>x.id===id); if(!t) return;
     try{ await setKept(id,!t.kept); }catch(e){ logErr("keep",e); toast("That didn't save. Try again"); }
     await refresh();
   }
   async function remove(id){
+    if(ownerChanged()){ await accountChanged(); return; }
     if(st.confirmDel!==id){ st.confirmDel=id; render(); clearTimeout(remove._h); remove._h=setTimeout(()=>{ if(st.confirmDel===id){ st.confirmDel=null; render(); } },5000); return; }
     st.confirmDel=null;
     if(st.playing&&st.playing.id===id) stopPlayback(true);
@@ -373,6 +401,7 @@
     await refresh();
   }
   async function removeAll(){
+    if(ownerChanged()){ await accountChanged(); return; }
     if(!st.confirmAll){ st.confirmAll=true; render(); clearTimeout(removeAll._h); removeAll._h=setTimeout(()=>{ st.confirmAll=false; render(); },5000); return; }
     st.confirmAll=false; stopPlayback(true);
     try{ await removeIds(st.takes.map(x=>x.id)); toast("All your takes are deleted from this phone"); }catch(e){ logErr("delete all",e); toast("Those takes couldn't be deleted. Try again"); }
