@@ -1720,10 +1720,12 @@ function wavFile(name, parts) {
   let o = 44; for (const a of segs) for (const v of a) { buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * 32767))), o); o += 2; }
   const f = join(tmpdir(), name); writeFileSync(f, buf); return f;
 }
-async function micBrowser(file) {
+// A browser whose microphone plays a sound file. On Linux (the CI) the file runs from the browser's start, not from
+// each new recording, so a scenario that needs the file's start gets its own browser; loop=true repeats the file.
+async function micBrowser(file, loop = false) {
   return chromium.launch({
     ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
-    args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${file}%noloop`],
+    args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${file}${loop ? '' : '%noloop'}`],
   });
 }
 const b10 = [];
@@ -1739,13 +1741,15 @@ async function takeSound(pg, id) {
     return { peak: +best.toFixed(3), pitch: Math.round(pitch), note: notes.some(f => [f, f * 2, f / 2].some(g => Math.abs(pitch - g) / g < 0.05)) };
   }, id);
 }
+let cur10 = null;   // the page section 10 is on, for the state shown if a step times out
 try {
   const playFile = wavFile('lg-f10-play.wav', [['room', 3.5], ['notes', 4], ['room', 14]]);
   const quietFile = wavFile('lg-f10-quiet.wav', [['room', 1.5], ['clicks', 3], ['room', 26]]);   // clicks across the moment recording starts
   const bp = await micBrowser(playFile); b10.push(bp);
-  const p = await makeWorker({ b: bp }); allSigned.push(p);
+  const p = await makeWorker({ b: bp }); allSigned.push(p); cur10 = p;
   const sent = [];
-  p.on('request', r => { const d = r.postDataBuffer(); const ct = (r.headers()['content-type'] || ''); if (r.url().startsWith('data:') || r.url().startsWith('blob:')) return; if (d && d.length) sent.push({ u: r.url().slice(0, 80), n: d.length, ct }); if (/audio|octet|multipart/.test(ct)) sent.push({ u: r.url().slice(0, 80), n: d ? d.length : 0, ct, audio: true }); });
+  const watchSent = pg => pg.on('request', r => { const d = r.postDataBuffer(); const ct = (r.headers()['content-type'] || ''); if (r.url().startsWith('data:') || r.url().startsWith('blob:')) return; if (d && d.length) sent.push({ u: r.url().slice(0, 80), n: d.length, ct }); if (/audio|octet|multipart/.test(ct)) sent.push({ u: r.url().slice(0, 80), n: d ? d.length : 0, ct, audio: true }); });
+  watchSent(p);
   await fresh(p);
   // the tool is on the Tools screen
   await p.evaluate(() => switchTab('tools')); await sleep(300);
@@ -1839,18 +1843,23 @@ try {
   const none = await p.evaluate(async () => (await LGRec.list()).length);
   const audioLeft = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('lg_takes'); q.onsuccess = () => { const g = q.result.transaction('audio').objectStore('audio').count(); g.onsuccess = () => r(g.result); }; }));
   row(none === 0 && audioLeft === 0 && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: Delete all removes every take, one saved in another tab too, and its sound', `${none} left, ${audioLeft} sounds left`);
-  // play-along with Record on: the take starts with the music, ends when it stops, labelled with the song
+  // play-along with Record on, in its own browser whose microphone plays notes on a loop (a song outlasts the file)
+  const loopFile = wavFile('lg-f10-loop.wav', [['room', 1], ['notes', 4]]);
+  const bl = await micBrowser(loopFile, true); b10.push(bl);
+  const pl = await makeWorker({ b: bl }); allSigned.push(pl); cur10 = pl; watchSent(pl);
+  {
+  const p = pl;
+  await fresh(p);
+  // the take starts with the music, ends when it stops, labelled with the song
   await p.evaluate(() => { switchTab('songs'); openPlayAlong(encodeURIComponent(songKey(SONGS[0]))); }); await sleep(500);
   await p.click('.rec-pachip'); await sleep(150);
-  // a quick double tap: the music starts once, and only once the take is recording
   await p.evaluate(() => { window.__paPlays = []; const f = window.paPlay; window.paPlay = function () { window.__paPlays.push(LGRec.state().phase); return f.apply(this, arguments); }; });
-  await p.click('#paGo'); await p.click('#paGo', { delay: 0 });
+  await p.click('#paGo');
+  await p.waitForSelector('#micSheet.show', { timeout: 5000 });
+  await p.click('#micSheet button:has-text("Allow microphone")');
   await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
-  await sleep(600);
-  const plays = await p.evaluate(() => window.__paPlays);
-  row(plays.length === 1 && plays[0] === 'rec' && await p.evaluate(() => pa.playing), 'Play along with Record: a double tap starts the music once, after the take is recording', JSON.stringify(plays));
-  row(/Recording/.test(await p.textContent('#paTake')), 'Play along with Record: plays and records together', (await p.textContent('#paTake')).slice(0, 50));
-  await sleep(8000);   // the microphone file's notes come 3.5 to 7.5 s after it opens
+  row(/Recording/.test(await p.textContent('#paTake')) && (await p.evaluate(() => window.__paPlays)).join() === 'rec', 'Play along with Record: asks for the microphone, then plays and records together', (await p.textContent('#paTake')).slice(0, 50));
+  await sleep(6000);
   await p.click('#paGo');
   await p.waitForSelector('#paListen', { timeout: 8000 });
   const pt = await p.evaluate(async () => ({ t: (await LGRec.list())[0], song: pa.song.title }));
@@ -1860,6 +1869,16 @@ try {
   await p.click('#paListen'); await sleep(1500);
   const lb = await p.evaluate(() => { const a = [...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')); return { playing: LGRec.state().playing, t: a ? a.currentTime : 0, paused: a ? a.paused : true }; });
   row(lb.playing === pt.t.id && !lb.paused && lb.t > 0.5, 'Play along with Record: Listen back plays that take (playback moves on)', `at ${lb.t.toFixed(2)} s`);
+  await p.evaluate(() => { LGRec.stopPlayback(); });
+  // a quick double tap, with the microphone already allowed: the music starts once, and only once the take is recording
+  await p.evaluate(() => { window.__paPlays = []; });
+  await p.click('#paGo'); await p.click('#paGo', { delay: 0 });
+  await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  await sleep(600);
+  const plays = await p.evaluate(() => window.__paPlays);
+  row(plays.length === 1 && plays[0] === 'rec' && await p.evaluate(() => pa.playing), 'Play along with Record: a double tap starts the music once, after the take is recording', JSON.stringify(plays));
+  await sleep(1500);   // a take under 1 s is not kept
+  await p.click('#paGo'); await p.waitForSelector('#paListen', { timeout: 8000 });
   await p.evaluate(() => { LGRec.stopPlayback(); });
   // Record turned off while the microphone is starting: the music plays once, nothing is recorded
   const nOff = await p.evaluate(async () => (await LGRec.list()).length);
@@ -1884,11 +1903,13 @@ try {
   const ended = await p.evaluate(async () => ({ n: (await LGRec.list()).length, t: (await LGRec.list())[0], status: document.getElementById('paStatus').textContent }));
   row(recOn && ended.n === nBefore + 1 && ended.t.label === song && /whole song/.test(ended.status), 'Play along with Record: the song plays to its end and the take is saved, with no tap', `"${ended.t && ended.t.label}", ${ended.t && ended.t.secs} s, ${ended.n - nBefore} new`);
   await p.evaluate(() => closePlayAlong());
+  }
   // nothing left the browser: no sound, no large body
   const bad = sent.filter(x => x.audio || x.n > 4096);
   row(bad.length === 0, 'Record and listen: no sound and nothing large leaves the phone', bad.length ? JSON.stringify(bad.slice(0, 3)) : `${sent.length} small requests, none with sound`);
   // a kept take is still there after the app is opened again, and plays; once deleted it stays gone
-  const k = await makeWorker({ b: bp, keepTakes: true }); allSigned.push(k);
+  const bk = await micBrowser(playFile); b10.push(bk);
+  const k = await makeWorker({ b: bk, keepTakes: true }); allSigned.push(k); cur10 = k;
   await fresh(k);
   await k.evaluate(() => switchTab('record')); await sleep(300);
   await k.click('#recStart');
@@ -1911,7 +1932,7 @@ try {
   row(gone.n === 0 && gone.audio === 0, 'Record and listen: a deleted take and its sound are gone after the app is opened again', JSON.stringify(gone));
   // a microphone that hears nothing keeps nothing
   const bq = await micBrowser(quietFile); b10.push(bq);
-  const q = await makeWorker({ b: bq }); allSigned.push(q);
+  const q = await makeWorker({ b: bq }); allSigned.push(q); cur10 = q;
   await fresh(q);
   await q.evaluate(() => switchTab('record')); await sleep(300);
   await q.click('#recStart');
@@ -1920,7 +1941,10 @@ try {
   await q.waitForFunction(() => LGRec.state().phase === 'idle' && /Nothing was heard/.test(LGRec.state().msg), null, { timeout: 30000 });
   const qn = await q.evaluate(async () => (await LGRec.list()).length);
   row(qn === 0, 'Record and listen: when only count-in clicks and the room are heard, it stops after 20 s and keeps nothing', `${qn} takes; "${(await q.textContent('#recMsg')).slice(0, 50)}"`);
-} catch (e) { row(false, 'Record and listen checks', String(e.message || e).split('\n')[0]); }
+} catch (e) {
+  let st = ''; try { st = JSON.stringify(await cur10.evaluate(() => ({ rec: LGRec.state(), pa: typeof pa !== 'undefined' ? { open: pa.open, playing: pa.playing } : null, take: (document.getElementById('paTake') || {}).textContent, msg: (document.getElementById('recMsg') || {}).textContent }))); } catch (_) {}
+  row(false, 'Record and listen checks', String(e.message || e).split('\n')[0] + (st ? ' | state: ' + st.slice(0, 400) : ''));
+}
 for (const b of b10) await b.close().catch(() => {});
 
 const ee = allErrs();
