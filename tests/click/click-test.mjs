@@ -2072,11 +2072,21 @@ try {
   const sentNow = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('lg_rv_sent:' + sbUser.id) || '{}')));
   row(rv.uploads.length === upA && sentNow.includes('ct-f11-take-3'), 'Teacher review: a take already sent from another phone shows as sent, with no second upload', `${rv.uploads.length - upA} uploads; sent: ${sentNow.join(', ')}`);
   await p.evaluate(() => closeSignin()); await sleep(300);
+  // the phone switches account while an upload is on its way: n8n's yes is kept with the account that sent it,
+  // and the sheet closes, so the new account sees nothing of that take
+  await seedTake('ct-f11-take-5', 5); await p.evaluate(() => LGRec.render()); await sleep(300);
+  rv.paid = 1; await p.evaluate(() => LGReview.open('ct-f11-take-5')); await p.waitForSelector('#rvSend', { timeout: 5000 });
+  rv.holdUp = true; await p.check('#rvYes'); await p.click('#rvSend'); await sleep(600);
+  await p.evaluate(() => { window.__ctRealUser = sbUser; sbUser = Object.assign({}, sbUser, { id: 'ct-other-account', email: 'other@example.com' }); });
+  rv.holdUp = false; await sleep(1500);
+  const sw = await p.evaluate(() => { const r = { mine: Object.keys(JSON.parse(localStorage.getItem('lg_rv_sent:' + window.__ctRealUser.id) || '{}')), other: localStorage.getItem('lg_rv_sent:ct-other-account'), open: document.getElementById('loginGate').style.display !== 'none' && !!document.querySelector('#siBody .rv-sheet') }; sbUser = window.__ctRealUser; return r; });
+  row(sw.mine.includes('ct-f11-take-5') && !sw.other && !sw.open, 'Teacher review: an account switch during the upload keeps the sent take with the account that sent it and closes the sheet', JSON.stringify(sw));
+  await p.evaluate(() => LGRec.render()); await sleep(300);
   // opened again: still sent, and its sheet offers no second upload
   await fresh(p); await p.evaluate(() => switchTab('record')); await sleep(900);
   const chip2 = await p.locator('#recBox .rv-sent').first().textContent().catch(() => null);
-  row(chip2 === 'Sent to a teacher' && (await p.locator('#recBox .rv-sent').count()) === 3, 'Teacher review: after the app is opened again the take still shows as sent', String(chip2));
-  row(rv.uploads.length === 2 && rv.uploads[1].take_id === 'ct-f11-take-2', 'Teacher review: two uploads in the whole section, each for its own take', `${rv.uploads.length} uploads: ${rv.uploads.map(x => x.take_id).join(', ')}`);
+  row(chip2 === 'Sent to a teacher' && (await p.locator('#recBox .rv-sent').count()) === 4, 'Teacher review: after the app is opened again the take still shows as sent', String(chip2));
+  row(rv.uploads.length === 3 && rv.uploads[1].take_id === 'ct-f11-take-2' && rv.uploads[2].take_id === 'ct-f11-take-5', 'Teacher review: three uploads in the whole section, each for its own take', `${rv.uploads.length} uploads: ${rv.uploads.map(x => x.take_id).join(', ')}`);
 } catch (e) {
   let st = ''; try { st = JSON.stringify(await cur11.evaluate(() => ({ rv: LGReview._state(), sheet: (document.getElementById('siBody') || {}).innerText }))); } catch (_) {}
   row(false, 'Teacher review checks', String(e.message || e).split('\n')[0] + (st ? ' | state: ' + st.slice(0, 400) : ''));

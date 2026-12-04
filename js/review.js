@@ -34,9 +34,9 @@ const LGReview=(()=>{
   function logErr(what,e){ try{ if(window.LGOps) LGOps.logError("review: "+what,e); }catch(_){} }
 
   /* the takes this player has sent, remembered on this phone too, so the row says so at once */
-  function sentKey(){ return "lg_rv_sent:"+uid(); }
-  function sentLocal(){ let o={}; try{ const x=JSON.parse(localStorage.getItem(sentKey())); if(x&&typeof x==="object") o=x; }catch(_){} return o; }
-  function markSent(id){ const o=sentLocal(); o[id]=Date.now(); try{ localStorage.setItem(sentKey(),JSON.stringify(o)); }catch(_){} }
+  function sentKey(who){ return "lg_rv_sent:"+(who||uid()); }
+  function sentLocal(who){ let o={}; try{ const x=JSON.parse(localStorage.getItem(sentKey(who))); if(x&&typeof x==="object") o=x; }catch(_){} return o; }
+  function markSent(id,who){ const o=sentLocal(who); o[id]=Date.now(); try{ localStorage.setItem(sentKey(who),JSON.stringify(o)); }catch(_){} }
   function reviewOf(id){
     const r=st.reviews.find(x=>x.take_id===id); if(r) return r;
     const at=sentLocal()[id]; return at?{take_id:id,status:"sent",sent_at:new Date(at).toISOString()}:null;
@@ -203,13 +203,15 @@ const LGReview=(()=>{
       f.append("take",blob,"take."+ext);
       try{ if(window.LGOps) LGOps.logCost("teacher review: send","n8n:call",1); }catch(_){}
       const j=await call(f,true,me);
-      if(uid()!==me) throw changed();
       /* only n8n's explicit yes counts as sent */
       if(!j||j.ok!==true||!(j.sent===true||j.already===true)) throw Object.assign(new Error("send not confirmed"),{body:j});
+      /* sent, but the phone has since switched account: keep the receipt with the account that sent it,
+         and show nothing of that take to the new account */
+      if(uid()!==me){ markSent(t.id,me); throw Object.assign(new Error("sent, account changed"),{changed:true,user:"Your take was sent from the account you were signed in with before. Sign in with that account to see it."}); }
       if(j.sent===true) st.paid=Math.max(0,st.paid-1);
       st.reviews=st.reviews.concat([Object.assign({take_id:t.id,status:"sent",sent_at:new Date().toISOString()},j.review||{})]);
       }
-      markSent(t.id);
+      markSent(t.id,me);
       st.step="done"; st.msg=""; st.note="";
       if(typeof LGRec.render==="function") LGRec.render();
     }catch(e){
@@ -219,6 +221,7 @@ const LGReview=(()=>{
         :e&&e.changed?"You signed in with another account, so nothing was sent. Open the take again to send it from this account."
         :e&&e.name==="AbortError"?"Sending took too long. Check your connection and try again. You won't be charged twice.":"Your take didn't send. Check your connection and try again. You won't be charged twice.";
       if(err==="no_paid_review") st.paid=0;
+      if(e&&e.changed){ st.take=null; st.msg=""; if(shown()&&typeof closeSignin==="function") closeSignin(); if(typeof toast==="function") toast(e.user||"You signed in with another account, so nothing was sent."); }
     }finally{ st.sending=false; st.sendingId=""; }
     /* redraw only if the sheet still shows the take this send was for */
     if(shown()&&st.take&&st.take.id===t.id){ draw(); const m2=$("rvMsg"); if(m2&&st.step!=="done") m2.textContent=st.msg; }
