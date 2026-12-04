@@ -1027,6 +1027,11 @@ try {
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
   await signIn();
+  // as shipped: switched on (3 Dec 2026), with the $12 practice pack still without a checkout. The checks below
+  // turn the switch off and on themselves, and put it back as shipped at the end.
+  const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, pack: LGAssess.cfg.practicePack.url }));
+  row(shipped.live === true && !shipped.pack, 'Teacher check: shipped switched on, with the practice pack still off', JSON.stringify(shipped));
+  await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
   // the real course order and exercise numbers (Baserow lesson cards, table 876, 71 lessons, 2 Dec 2026): each of the
@@ -1109,6 +1114,10 @@ try {
   await shot('5-practice-pack');
   const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
   row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
+  await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
+  const packOn = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length);
+  await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
+  row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
   await p.tap('#siBody button:has-text("No thanks, cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
@@ -1154,7 +1163,7 @@ try {
   await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; });
   member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
-  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  await p.evaluate(live => { closeSignin(); LGAssess.cfg.live = live; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); }, shipped.live);
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
 
