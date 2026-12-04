@@ -1957,7 +1957,7 @@ for (const b of b10) await b.close().catch(() => {});
 if (process.env.CT_PROGRESS) console.error('[section 11: teacher review]', Math.round((Date.now() - t0) / 1000), 's');
 let cur11 = null;
 try {
-  const p = await makeWorker(); allSigned.push(p); cur11 = p;
+  const p = await makeWorker({ keepTakes: true }); allSigned.push(p); cur11 = p;   // keeps the take over the reload below
   const rv = { paid: 0, reviews: [], calls: [], uploads: [] };
   await p.route(/n8n\.srv895579\.hstgr\.cloud\/webhook\/lea112-teacher-review-8c2f5a17/, async route => {
     const req = route.request();
@@ -2020,7 +2020,7 @@ try {
   await p.fill('#rvNote', 'Click test: my chord changes'); await p.check('#rvYes'); await p.click('#rvSend');
   await p.waitForFunction(() => /Your take is with a teacher/.test(document.getElementById('siBody').innerText), null, { timeout: 10000 });
   const u = rv.uploads[0] || {};
-  row(rv.uploads.length === 1 && u.action === 'send' && u.consent === 'yes' && u.take_id === takeId && u.bearer && u.paidAtUpload === 1 && u.bytes > 50000 && /^take\./.test(u.file || ''), 'Teacher review: Send uploads this one take once, with the yes, signed in, after the payment', JSON.stringify({ ...u, note: undefined }));
+  row(rv.uploads.length === 1 && u.action === 'send' && u.consent === 'yes' && u.take_id === takeId && u.bearer && u.paidAtUpload === 1 && u.bytes > 50000 && u.file === 'take.wav' && u.type === 'audio/wav', 'Teacher review: Send uploads this one take once, with the yes, signed in, after the payment', JSON.stringify({ ...u, note: undefined }));
   row(u.note === 'Click test: my chord changes', 'Teacher review: the note goes with the take', String(u.note));
   const done = await p.evaluate(() => document.getElementById('siBody').innerText.replace(/\s+/g, ' '));
   row(/feedback video/.test(done) && /deleted from our storage once your feedback is sent/.test(done), 'Teacher review: after sending, the sheet says a teacher has it and when it is deleted', done.slice(0, 90));

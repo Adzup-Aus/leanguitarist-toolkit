@@ -173,7 +173,7 @@ const LGReview=(()=>{
       if(!buf) throw Object.assign(new Error("take gone"),{user:"That take couldn't be read on this phone. It may have been deleted."});
       const blob=new Blob([buf],{type:t.mime||"audio/webm"});
       if(blob.size>RV_CFG.maxBytes) throw Object.assign(new Error("too big"),{user:"That take is too long to send. Record a shorter one (up to about 5 minutes)."});
-      const ext=/mp4|aac|m4a/.test(blob.type)?"m4a":/ogg/.test(blob.type)?"ogg":"webm";
+      const ext=/mp4|aac|m4a/.test(blob.type)?"m4a":/ogg/.test(blob.type)?"ogg":/wav/.test(blob.type)?"wav":/mpeg/.test(blob.type)?"mp3":"webm";
       const f=new FormData();
       f.append("action","send"); f.append("consent","yes"); f.append("take_id",t.id); f.append("note",note);
       f.append("secs",String(t.secs||0)); f.append("kind",String(t.kind||"")); f.append("label",String(t.label||t.song||""));
