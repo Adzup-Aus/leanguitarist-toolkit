@@ -1966,6 +1966,7 @@ try {
     const cors = { 'access-control-allow-origin': '*' };
     if (/multipart/.test(ct)) {
       while (rv.holdUp) await sleep(100);
+      if (rv.answerNotOk) { rv.notOk = (rv.notOk || 0) + 1; return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'storage' }) }); }
       const body = (req.postDataBuffer() || Buffer.alloc(0)).toString('latin1');
       const field = n => { const m = body.match(new RegExp('name="' + n + '"\\r\\n\\r\\n([^\\r]*)')); return m ? m[1] : null; };
       const file = body.match(/name="take"; filename="([^"]+)"\r\nContent-Type: ([^\r]+)\r\n\r\n/);
@@ -2053,11 +2054,28 @@ try {
   await p.waitForFunction(() => /Your take is with a teacher/.test(document.getElementById('siBody').innerText), null, { timeout: 10000 });
   const after = await p.evaluate(() => ({ txt: document.getElementById('siBody').innerText, sent: Object.keys(JSON.parse(localStorage.getItem('lg_rv_sent:' + sbUser.id) || '{}')) }));
   row(during.take === 'ct-f11-take-2' && /Sending your take/.test(during.txt) && /Click test take 2/.test(after.txt) && after.sent.includes('ct-f11-take-2') && !after.sent.includes('ct-f11-take-3'), 'Teacher review: while one take is sending another can\'t open, and only the sent take is marked sent', JSON.stringify({ during: during.take, sent: after.sent }));
+  // n8n answers without its explicit yes: the take is not marked sent and the player is told it didn't send
+  await seedTake('ct-f11-take-4', 4); await p.evaluate(() => LGRec.render()); await sleep(300);
+  rv.paid = 1; rv.answerNotOk = true;
+  await p.evaluate(() => LGReview.open('ct-f11-take-4')); await p.waitForSelector('#rvSend', { timeout: 5000 });
+  await p.check('#rvYes'); await p.click('#rvSend'); await sleep(1200); rv.answerNotOk = false;
+  const notOk = await p.evaluate(() => ({ txt: document.getElementById('siBody').innerText.replace(/\s+/g, ' '), sent: Object.keys(JSON.parse(localStorage.getItem('lg_rv_sent:' + sbUser.id) || '{}')) }));
+  // the app logs that answer as a fault, as it should; it was made here on purpose, so it is taken off the run's error log
+  const expectedAt = p.__errs.findIndex(x => /review: send/.test(x) && /send not confirmed/.test(x)); if (expectedAt >= 0) p.__errs.splice(expectedAt, 1);
+  row(expectedAt >= 0 && rv.notOk === 1 && !notOk.sent.includes('ct-f11-take-4') && /didn't send/.test(notOk.txt) && /Send my take/.test(notOk.txt), 'Teacher review: an answer without n8n\'s yes leaves the take unsent and says so', `${notOk.sent.join(', ')}; ${(notOk.txt.match(/Your take didn't send[^.]*\./) || [''])[0]}`);
+  // already sent from another phone after this sheet opened: Send shows the done sheet and marks it, with no second upload
+  const upA = rv.uploads.length;
+  rv.paid = 1; await p.evaluate(() => LGReview.open('ct-f11-take-3')); await p.waitForSelector('#rvSend', { timeout: 5000 });
+  rv.reviews.push({ take_id: 'ct-f11-take-3', status: 'sent', sent_at: new Date().toISOString(), delivered_at: null });
+  await p.check('#rvYes'); await p.click('#rvSend');
+  await p.waitForFunction(() => /Your take is with a teacher/.test(document.getElementById('siBody').innerText) && /Click test take 3/.test(document.getElementById('siBody').innerText), null, { timeout: 8000 });
+  const sentNow = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('lg_rv_sent:' + sbUser.id) || '{}')));
+  row(rv.uploads.length === upA && sentNow.includes('ct-f11-take-3'), 'Teacher review: a take already sent from another phone shows as sent, with no second upload', `${rv.uploads.length - upA} uploads; sent: ${sentNow.join(', ')}`);
   await p.evaluate(() => closeSignin()); await sleep(300);
   // opened again: still sent, and its sheet offers no second upload
   await fresh(p); await p.evaluate(() => switchTab('record')); await sleep(900);
   const chip2 = await p.locator('#recBox .rv-sent').first().textContent().catch(() => null);
-  row(chip2 === 'Sent to a teacher' && (await p.locator('#recBox .rv-sent').count()) === 2, 'Teacher review: after the app is opened again the take still shows as sent', String(chip2));
+  row(chip2 === 'Sent to a teacher' && (await p.locator('#recBox .rv-sent').count()) === 3, 'Teacher review: after the app is opened again the take still shows as sent', String(chip2));
   row(rv.uploads.length === 2 && rv.uploads[1].take_id === 'ct-f11-take-2', 'Teacher review: two uploads in the whole section, each for its own take', `${rv.uploads.length} uploads: ${rv.uploads.map(x => x.take_id).join(', ')}`);
 } catch (e) {
   let st = ''; try { st = JSON.stringify(await cur11.evaluate(() => ({ rv: LGReview._state(), sheet: (document.getElementById('siBody') || {}).innerText }))); } catch (_) {}

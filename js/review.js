@@ -186,10 +186,11 @@ const LGReview=(()=>{
     try{
       /* ask again just before uploading: a review used up in another tab or on another phone stops here,
          before any audio leaves the phone */
+      const changed=()=>Object.assign(new Error("account changed"),{changed:true});
       const s=await call({action:"status"},false,me);
-      if(uid()!==me) return;
+      if(uid()!==me) throw changed();
       st.paid=Math.max(0,Number(s.paid)||0); st.reviews=Array.isArray(s.reviews)?s.reviews:st.reviews;
-      if(reviewOf(t.id)){ st.step="done"; return; }
+      if(!reviewOf(t.id)){   /* not sent yet (if it was, it is marked sent below, with no second upload) */
       if(st.paid<1) throw Object.assign(new Error("no paid review"),{body:{error:"no_paid_review"}});
       const buf=await LGRec.audio(t.id);
       if(!buf) throw Object.assign(new Error("take gone"),{user:"That take couldn't be read on this phone. It may have been deleted."});
@@ -202,9 +203,13 @@ const LGReview=(()=>{
       f.append("take",blob,"take."+ext);
       try{ if(window.LGOps) LGOps.logCost("teacher review: send","n8n:call",1); }catch(_){}
       const j=await call(f,true,me);
-      if(uid()!==me) return;
-      markSent(t.id); st.paid=Math.max(0,st.paid-1);
-      st.reviews=st.reviews.concat([{take_id:t.id,status:"sent",sent_at:new Date().toISOString(),review_id:j.review_id}]);
+      if(uid()!==me) throw changed();
+      /* only n8n's explicit yes counts as sent */
+      if(!j||j.ok!==true||!(j.sent===true||j.already===true)) throw Object.assign(new Error("send not confirmed"),{body:j});
+      if(j.sent===true) st.paid=Math.max(0,st.paid-1);
+      st.reviews=st.reviews.concat([Object.assign({take_id:t.id,status:"sent",sent_at:new Date().toISOString()},j.review||{})]);
+      }
+      markSent(t.id);
       st.step="done"; st.msg=""; st.note="";
       if(typeof LGRec.render==="function") LGRec.render();
     }catch(e){
