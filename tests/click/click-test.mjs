@@ -1871,9 +1871,11 @@ try {
   row(lb.playing === pt.t.id && !lb.paused && lb.t > 0.5, 'Play along with Record: Listen back plays that take (playback moves on)', `at ${lb.t.toFixed(2)} s`);
   await p.evaluate(() => { LGRec.stopPlayback(); });
   // a quick double tap, with the microphone already allowed: the music starts once, and only once the take is recording
-  await p.evaluate(() => { window.__paPlays = []; });
-  await p.click('#paGo'); await p.click('#paGo', { delay: 0 });
+  // the microphone is held 0.9 s as it starts (as on a slow phone), so the second tap lands while it starts
+  await p.evaluate(() => { window.__paPlays = []; const o = LGMic.open; window.__micOpen2 = o; LGMic.open = async (...a) => { await new Promise(r => setTimeout(r, 900)); return o(...a); }; });
+  await p.click('#paGo'); await sleep(150); await p.click('#paGo');
   await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  await p.evaluate(() => { LGMic.open = window.__micOpen2; });
   await sleep(600);
   const plays = await p.evaluate(() => window.__paPlays);
   row(plays.length === 1 && plays[0] === 'rec' && await p.evaluate(() => pa.playing), 'Play along with Record: a double tap starts the music once, after the take is recording', JSON.stringify(plays));
