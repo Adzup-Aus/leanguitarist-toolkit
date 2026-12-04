@@ -1965,6 +1965,7 @@ try {
     const ct = req.headers()['content-type'] || '', auth = req.headers()['authorization'] || '';
     const cors = { 'access-control-allow-origin': '*' };
     if (/multipart/.test(ct)) {
+      while (rv.holdUp) await sleep(100);
       const body = (req.postDataBuffer() || Buffer.alloc(0)).toString('latin1');
       const field = n => { const m = body.match(new RegExp('name="' + n + '"\\r\\n\\r\\n([^\\r]*)')); return m ? m[1] : null; };
       const file = body.match(/name="take"; filename="([^"]+)"\r\nContent-Type: ([^\r]+)\r\n\r\n/);
@@ -1975,31 +1976,38 @@ try {
       return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, sent: true, review: rv.reviews.at(-1) }) });
     }
     let j = {}; try { j = JSON.parse(req.postData() || '{}'); } catch (_) {}
+    while (rv.hold) await sleep(100);
     rv.calls.push({ action: j.action, bearer: /^Bearer .{20,}/.test(auth) });
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ ok: true, paid: rv.paid, reviews: rv.reviews, test: true }) });
   });
   await fresh(p);
   // a take on this phone, as F10 saves it (a short real sound, so the upload carries one)
   const takeId = 'ct-f11-take-1';
-  await p.evaluate(async ({ id, owner }) => {
+  const seedTake = (id, n) => p.evaluate(async ({ id, owner, n }) => {
     const ac = new OfflineAudioContext(1, 48000, 48000), o = ac.createOscillator(); o.connect(ac.destination); o.start(); const ab = await ac.startRendering();
     const d = ab.getChannelData(0), buf = new ArrayBuffer(44 + d.length * 2), v = new DataView(buf);
     const w = (o2, s) => [...s].forEach((c, i) => v.setUint8(o2 + i, c.charCodeAt(0)));
     w(0, 'RIFF'); v.setUint32(4, 36 + d.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 48000, true); v.setUint32(28, 96000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, d.length * 2, true);
     d.forEach((x, i) => v.setInt16(44 + i * 2, Math.round(x * 20000), true));
     await new Promise((res, rej) => { const q = indexedDB.open('lg_takes', 1); q.onupgradeneeded = () => { const db = q.result; db.createObjectStore('meta', { keyPath: 'id' }); db.createObjectStore('audio'); };
-      q.onsuccess = () => { const t = q.result.transaction(['meta', 'audio'], 'readwrite'); t.objectStore('meta').put({ id, owner, at: Date.now(), kind: 'tool', label: 'Click test take', song: null, from: 'tool', secs: 1, mime: 'audio/wav', bytes: buf.byteLength, kept: false, n: 1 }); t.objectStore('audio').put(buf, id); t.oncomplete = () => { q.result.close(); res(); }; t.onerror = () => rej(t.error); }; q.onerror = () => rej(q.error); });
-  }, { id: takeId, owner: BUYER.id });
+      q.onsuccess = () => { const t = q.result.transaction(['meta', 'audio'], 'readwrite'); t.objectStore('meta').put({ id, owner, at: Date.now() + n, kind: 'tool', label: 'Click test take ' + n, song: null, from: 'tool', secs: 1, mime: 'audio/wav', bytes: buf.byteLength, kept: false, n }); t.objectStore('audio').put(buf, id); t.oncomplete = () => { q.result.close(); res(); }; t.onerror = () => rej(t.error); }; q.onerror = () => rej(q.error); });
+  }, { id, owner: BUYER.id, n });
+  await seedTake(takeId, 1);
   await p.evaluate(() => switchTab('record')); await sleep(800);
   const chip0 = await p.locator('.rv-chip').first().textContent().catch(() => null);
   row(chip0 === 'Send to a teacher', 'Teacher review: each take has "Send to a teacher"', String(chip0));
   row(rv.calls.length >= 1 && rv.calls.every(c => c.action === 'status' && c.bearer), 'Teacher review: opening the takes asks n8n only what is paid and sent, signed in', JSON.stringify(rv.calls.slice(0, 2)));
+  // the sheet shows no Pay and no Send until this account's status has just been read
+  rv.hold = true;
+  await p.click('.rv-chip'); await sleep(400);
+  const wait0 = await p.evaluate(() => ({ txt: document.getElementById('siBody').innerText, pay: !!document.getElementById('rvPay'), send: !!document.getElementById('rvSend') }));
+  rv.hold = false; await sleep(1500);
+  row(/Checking your account/.test(wait0.txt) && !wait0.pay && !wait0.send, 'Teacher review: while the account is being checked the sheet shows neither Pay nor Send', wait0.txt.replace(/\s+/g, ' ').slice(0, 90));
   // not paid: the price, what it is, where the take goes and for how long, and the $47 checkout
-  await p.click('.rv-chip'); await sleep(600);
   const pay = await p.evaluate(() => { const b = document.getElementById('siBody'); const a = document.getElementById('rvPay'); return { txt: b.innerText.replace(/\s+/g, ' '), href: a && a.getAttribute('href'), target: a && a.target }; });
   const cfg = await p.evaluate(() => LGReview.cfg);
   row(/\$47/.test(pay.txt) && !/US\$/.test(pay.txt) && /Charged in US dollars/.test(pay.txt), 'Teacher review: not paid yet, the sheet shows the price ($47, charged in US dollars)', pay.txt.slice(0, 90));
-  row(/Nothing leaves this phone until you have paid, ticked the box below and tapped Send/.test(pay.txt) && /private storage/.test(pay.txt) && /deleted as soon as your feedback is sent/.test(pay.txt) && /after 30 days at the latest/.test(pay.txt), 'Teacher review: the sheet says where the take is stored, for how long, and that it is deleted after the review', (pay.txt.match(/Where your take goes.{0,200}/) || [''])[0]);
+  row(/No recording is uploaded until you have paid, ticked the yes box and tapped Send/.test(pay.txt) && /private storage/.test(pay.txt) && /deleted as soon as your feedback is sent/.test(pay.txt) && /after 30 days at the latest/.test(pay.txt), 'Teacher review: the sheet says where the take is stored, for how long, and that it is deleted after the review', (pay.txt.match(/Where your take goes.{0,200}/) || [''])[0]);
   row(pay.href && pay.href === cfg.checkout && pay.target === '_blank', 'Teacher review: Pay $47 opens the checkout in a new tab', `${pay.href} (${pay.target})`);
   row(rv.uploads.length === 0, 'Teacher review: nothing is uploaded before paying', `${rv.uploads.length} uploads`);
   // "I've paid" with no payment found: says so and stays
@@ -2027,11 +2035,30 @@ try {
   await p.evaluate(() => closeSignin()); await sleep(400);
   const chip1 = await p.locator('#recBox .rv-sent').first().textContent().catch(() => null);
   row(chip1 === 'Sent to a teacher' && !(await p.locator('#recBox .rv-chip').count()), 'Teacher review: the take now shows "Sent to a teacher"', String(chip1));
+  // a second take, with the paid review already used elsewhere: the app shows Send from its last answer,
+  // but asks again just before uploading, and no audio leaves the phone
+  await seedTake('ct-f11-take-2', 2); await seedTake('ct-f11-take-3', 3);
+  await p.evaluate(() => LGRec.render()); await sleep(500);
+  rv.paid = 1; await p.evaluate(() => LGReview.open('ct-f11-take-2')); await p.waitForSelector('#rvSend', { timeout: 5000 });
+  rv.paid = 0; const up0 = rv.uploads.length;
+  await p.check('#rvYes'); await p.click('#rvSend'); await sleep(1200);
+  const stale = await p.evaluate(() => document.getElementById('siBody').innerText.replace(/\s+/g, ' '));
+  row(rv.uploads.length === up0 && /couldn't find an unused paid review/.test(stale), 'Teacher review: a review used up in another tab or phone stops Send before any audio is uploaded', `${rv.uploads.length - up0} uploads; ${stale.slice(0, 80)}`);
+  // one upload at a time: while take 2 is sending, take 3 can't take over the sheet, and take 2 alone is marked sent
+  rv.paid = 1; await p.evaluate(() => LGReview.open('ct-f11-take-2')); await p.waitForSelector('#rvSend', { timeout: 5000 });
+  rv.holdUp = true; await p.check('#rvYes'); await p.click('#rvSend'); await sleep(600);
+  await p.evaluate(() => LGReview.open('ct-f11-take-3')); await sleep(500);
+  const during = await p.evaluate(() => ({ take: LGReview._state().take.id, txt: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }));
+  rv.holdUp = false;
+  await p.waitForFunction(() => /Your take is with a teacher/.test(document.getElementById('siBody').innerText), null, { timeout: 10000 });
+  const after = await p.evaluate(() => ({ txt: document.getElementById('siBody').innerText, sent: Object.keys(JSON.parse(localStorage.getItem('lg_rv_sent:' + sbUser.id) || '{}')) }));
+  row(during.take === 'ct-f11-take-2' && /Sending your take/.test(during.txt) && /Click test take 2/.test(after.txt) && after.sent.includes('ct-f11-take-2') && !after.sent.includes('ct-f11-take-3'), 'Teacher review: while one take is sending another can\'t open, and only the sent take is marked sent', JSON.stringify({ during: during.take, sent: after.sent }));
+  await p.evaluate(() => closeSignin()); await sleep(300);
   // opened again: still sent, and its sheet offers no second upload
   await fresh(p); await p.evaluate(() => switchTab('record')); await sleep(900);
   const chip2 = await p.locator('#recBox .rv-sent').first().textContent().catch(() => null);
-  row(chip2 === 'Sent to a teacher', 'Teacher review: after the app is opened again the take still shows as sent', String(chip2));
-  row(rv.uploads.length === 1, 'Teacher review: one upload in the whole section', `${rv.uploads.length} uploads`);
+  row(chip2 === 'Sent to a teacher' && (await p.locator('#recBox .rv-sent').count()) === 2, 'Teacher review: after the app is opened again the take still shows as sent', String(chip2));
+  row(rv.uploads.length === 2 && rv.uploads[1].take_id === 'ct-f11-take-2', 'Teacher review: two uploads in the whole section, each for its own take', `${rv.uploads.length} uploads: ${rv.uploads.map(x => x.take_id).join(', ')}`);
 } catch (e) {
   let st = ''; try { st = JSON.stringify(await cur11.evaluate(() => ({ rv: LGReview._state(), sheet: (document.getElementById('siBody') || {}).innerText }))); } catch (_) {}
   row(false, 'Teacher review checks', String(e.message || e).split('\n')[0] + (st ? ' | state: ' + st.slice(0, 400) : ''));

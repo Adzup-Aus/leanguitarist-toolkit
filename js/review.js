@@ -1,9 +1,11 @@
 /* F11: teacher review. "Send to a teacher" on a take (F10, js/record.js) opens the $47 checkout
-   (Baserow Offers row 451, the GHL product "Offer test: Video Feedback"). After the payment and the
+   (GHL product "Teacher check", price "One review" $47, test-mode payment link). After the payment and the
    player's own yes, the app uploads that one take to n8n, which keeps it in private storage, emails
    the teacher a link to it and deletes it once the feedback is sent, or after 30 days at the latest.
 
-   Nothing leaves the phone before the player has paid AND ticked the yes box AND tapped Send.
+   No recording is uploaded before the player has paid AND ticked the yes box AND tapped Send.
+   The sheet shows "Checking your account..." until a fresh status answer arrives, and Send asks for
+   the status again just before uploading, so a stale screen never sends a take without a paid review.
    The payment is found by n8n from the signed-in email (GHL payments); the app never decides it.
 
    n8n: "LEA112 | App - teacher review (status, send, feedback sent, clean-up)". Every call carries
@@ -24,7 +26,7 @@ const RV_CFG={
 };
 
 const LGReview=(()=>{
-  const st={take:null, step:"", paid:0, reviews:[], loading:false, sending:false, msg:"", polls:null, pollUntil:0, loadedFor:""};
+  const st={take:null, step:"", paid:0, reviews:[], loading:false, sending:false, sendingId:"", fresh:false, note:"", msg:"", polls:null, pollUntil:0, loadedFor:""};
   const $=id=>document.getElementById(id);
   function uid(){ return (typeof sbUser!=="undefined"&&sbUser&&sbUser.id)||""; }
   function email(){ return String((typeof sbUser!=="undefined"&&sbUser&&sbUser.email)||""); }
@@ -40,14 +42,17 @@ const LGReview=(()=>{
     const at=sentLocal()[id]; return at?{take_id:id,status:"sent",sent_at:new Date(at).toISOString()}:null;
   }
 
-  async function token(){
+  /* the token of the account that started the action; refuses if the session has changed to someone else */
+  async function token(me){
     const {data}=await sb.auth.getSession();
-    const t=data&&data.session&&data.session.access_token; if(!t) throw new Error("no session"); return t;
+    const s=data&&data.session, t=s&&s.access_token; if(!t) throw new Error("no session");
+    if(me&&(!s.user||s.user.id!==me)) throw Object.assign(new Error("account changed"),{changed:true});
+    return t;
   }
-  async function call(body,isForm){
+  async function call(body,isForm,me){
     const ac=typeof AbortController==="function"?new AbortController():null, to=ac?setTimeout(()=>ac.abort(),isForm?120000:20000):0;
     try{
-      const tok=await token();
+      const tok=await token(me||uid());
       const r=await fetch(RV_CFG.api,{method:"POST",headers:isForm?{"authorization":"Bearer "+tok}:{"content-type":"application/json","authorization":"Bearer "+tok},
         body:isForm?body:JSON.stringify(body),signal:ac?ac.signal:undefined});
       let j=null; try{ j=await r.json(); }catch(_){}
@@ -62,9 +67,9 @@ const LGReview=(()=>{
     const me=uid();
     st.loading=true;
     try{
-      const j=await call({action:"status"});
+      const j=await call({action:"status"},false,me);
       if(uid()!==me) return;
-      st.paid=Math.max(0,Number(j.paid)||0); st.reviews=Array.isArray(j.reviews)?j.reviews:[]; st.loadedFor=me;
+      st.paid=Math.max(0,Number(j.paid)||0); st.reviews=Array.isArray(j.reviews)?j.reviews:[]; st.loadedFor=me; st.fresh=true;
     }catch(e){ logErr("status",e); throw e; }
     finally{ st.loading=false; }
   }
@@ -90,7 +95,7 @@ const LGReview=(()=>{
     return '<div class="rv-take"><b>'+name+'</b><small>'+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+(t.from==="playalong"?" &middot; with play-along":"")+'</small></div>';
   }
   const PRIVACY='<div class="rv-privacy"><b>Where your take goes</b><ul>'+
-    '<li>Nothing leaves this phone until you have paid, ticked the box below and tapped Send.</li>'+
+    '<li>No recording is uploaded until you have paid, ticked the yes box and tapped Send.</li>'+
     '<li>Then only this take is uploaded, to the Lean Guitarist app\'s private storage. Only the teacher reviewing it gets a link to it.</li>'+
     '<li>It is deleted as soon as your feedback is sent, and after '+RV_CFG.keepDays+' days at the latest. The copy on this phone stays until you delete it.</li></ul></div>';
 
@@ -106,11 +111,17 @@ const LGReview=(()=>{
         siBtn("Back to my takes","closeSignin()"));
       return;
     }
-    if(st.loading&&!st.loadedFor){ sheet(head+'<h2 class="gateh" id="siTitle">Send this take to a teacher</h2>'+takeLine(t)+'<p class="gatep" role="status">Checking your account...</p>'+siBtn("Close","closeSignin()","ghost")); return; }
+    if(!st.fresh){
+      /* no Pay and no Send until this account's status has just been read */
+      sheet(head+'<h2 class="gateh" id="siTitle">Send this take to a teacher</h2>'+takeLine(t)+
+        '<p class="gatep" role="status">'+(st.loading||!st.msg?"Checking your account...":esc(st.msg))+'</p>'+
+        (st.loading?'':siBtn("Try again","LGReview.open('"+esc(t.id)+"')"))+siBtn("Close","closeSignin()","ghost"));
+      return;
+    }
     if(st.paid>0){
       sheet(head+'<h2 class="gateh" id="siTitle">Your review is paid. Send this take?</h2>'+takeLine(t)+
         '<label class="rv-label" for="rvNote">Anything you\'d like the teacher to listen for? (optional)</label>'+
-        '<textarea id="rvNote" class="rv-note" maxlength="600" rows="3" placeholder="For example: my chord changes in the chorus"></textarea>'+
+        '<textarea id="rvNote" class="rv-note" maxlength="600" rows="3" placeholder="For example: my chord changes in the chorus">'+esc(st.note)+'</textarea>'+
         PRIVACY+
         '<label class="rv-yes"><input type="checkbox" id="rvYes" onchange="LGReview.yes(this.checked)"'+(st.sending?' disabled':'')+'> <span>Yes, upload this take and send it to a Lean Guitarist teacher.</span></label>'+
         '<button type="button" class="btn sibtn" id="rvSend" onclick="LGReview.send()" disabled>'+(st.sending?"Sending your take...":"Send my take")+'</button>'+
@@ -134,11 +145,15 @@ const LGReview=(()=>{
     if(typeof LGRec==="undefined") return;
     let takes=[]; try{ takes=await LGRec.list(); }catch(e){ logErr("list",e); }
     const t=takes.find(x=>x.id===id); if(!t){ if(typeof toast==="function") toast("That take couldn't be found"); return; }
+    /* one upload at a time: while a take is sending, its sheet stays its own */
+    if(st.sending&&st.sendingId!==id){ if(typeof toast==="function") toast("Your other take is still sending. Try again in a moment."); return; }
     if(typeof LGRec.stopPlayback==="function") LGRec.stopPlayback(true);
-    st.take=t; st.step=""; st.msg=""; st.sending=false;
+    const same=st.take&&st.take.id===id;
+    st.take=t;
+    if(!st.sending){ st.step=""; st.msg=""; if(!same) st.note=""; st.fresh=false; }
     if(st.loadedFor!==uid()){ st.paid=0; st.reviews=[]; st.loadedFor=""; }
     draw();
-    if(!signedIn()) return;
+    if(!signedIn()||st.sending) return;
     try{ await load(); }catch(e){ st.msg="We couldn't check your account just now. Check your connection and try again."; }
     if(st.take&&st.take.id===id&&shown()) draw();
   }
@@ -166,9 +181,16 @@ const LGReview=(()=>{
     const t=st.take, box=$("rvYes"); if(!t||st.sending) return;
     if(!box||!box.checked){ yes(false); return; }   /* the yes is the box itself, never assumed */
     const me=uid(), note=String(($("rvNote")||{}).value||"").slice(0,600);
-    st.sending=true; st.msg="Sending your take...";
+    st.note=note; st.sending=true; st.sendingId=t.id; st.msg="Sending your take...";
     const b=$("rvSend"), m=$("rvMsg"); if(b){ b.disabled=true; b.textContent="Sending your take..."; } if(box) box.disabled=true; if(m) m.textContent=st.msg;
     try{
+      /* ask again just before uploading: a review used up in another tab or on another phone stops here,
+         before any audio leaves the phone */
+      const s=await call({action:"status"},false,me);
+      if(uid()!==me) return;
+      st.paid=Math.max(0,Number(s.paid)||0); st.reviews=Array.isArray(s.reviews)?s.reviews:st.reviews;
+      if(reviewOf(t.id)){ st.step="done"; return; }
+      if(st.paid<1) throw Object.assign(new Error("no paid review"),{body:{error:"no_paid_review"}});
       const buf=await LGRec.audio(t.id);
       if(!buf) throw Object.assign(new Error("take gone"),{user:"That take couldn't be read on this phone. It may have been deleted."});
       const blob=new Blob([buf],{type:t.mime||"audio/webm"});
@@ -179,21 +201,22 @@ const LGReview=(()=>{
       f.append("secs",String(t.secs||0)); f.append("kind",String(t.kind||"")); f.append("label",String(t.label||t.song||""));
       f.append("take",blob,"take."+ext);
       try{ if(window.LGOps) LGOps.logCost("teacher review: send","n8n:call",1); }catch(_){}
-      const j=await call(f,true);
+      const j=await call(f,true,me);
       if(uid()!==me) return;
       markSent(t.id); st.paid=Math.max(0,st.paid-1);
       st.reviews=st.reviews.concat([{take_id:t.id,status:"sent",sent_at:new Date().toISOString(),review_id:j.review_id}]);
-      st.step="done"; st.msg="";
-      if(shown()) draw();
+      st.step="done"; st.msg=""; st.note="";
       if(typeof LGRec.render==="function") LGRec.render();
     }catch(e){
-      logErr("send",e);
       const err=e&&e.body&&e.body.error;
+      if(err!=="no_paid_review"&&!(e&&e.changed)) logErr("send",e);   /* those two are answers, not faults */
       st.msg=e&&e.user?e.user:err==="no_paid_review"?"We couldn't find an unused paid review on your account. Email "+RV_CFG.help+" and we'll sort it out."
+        :e&&e.changed?"You signed in with another account, so nothing was sent. Open the take again to send it from this account."
         :e&&e.name==="AbortError"?"Sending took too long. Check your connection and try again. You won't be charged twice.":"Your take didn't send. Check your connection and try again. You won't be charged twice.";
       if(err==="no_paid_review") st.paid=0;
-    }finally{ st.sending=false; }
-    if(st.step!=="done"&&shown()){ draw(); const m2=$("rvMsg"); if(m2) m2.textContent=st.msg; }
+    }finally{ st.sending=false; st.sendingId=""; }
+    /* redraw only if the sheet still shows the take this send was for */
+    if(shown()&&st.take&&st.take.id===t.id){ draw(); const m2=$("rvMsg"); if(m2&&st.step!=="done") m2.textContent=st.msg; }
   }
 
   /* reload the player's reviews when the Record tab shows, so the chips say what was sent */
