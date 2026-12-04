@@ -16,10 +16,10 @@
 const RV_CFG={
   api:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-teacher-review-8c2f5a17",
   /* The GHL checkout for the $47 review. Test mode only until Cliff's yes, the paid tier and the legal check. */
-  checkout:null,
+  checkout:"https://api.adzup.io/payment-link/6b13463321a48a3872d2c3f1",
   price:"$47",
   keepDays:30,
-  maxBytes:20*1024*1024,
+  maxBytes:15*1024*1024,   /* n8n takes uploads up to 16 MB */
   help:"info@leanguitarist.com"
 };
 
