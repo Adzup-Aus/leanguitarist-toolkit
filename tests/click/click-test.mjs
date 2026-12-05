@@ -2009,7 +2009,8 @@ try {
   const cfg = await p.evaluate(() => LGReview.cfg);
   row(/\$47/.test(pay.txt) && !/US\$/.test(pay.txt) && /Charged in US dollars/.test(pay.txt), 'Teacher review: not paid yet, the sheet shows the price ($47, charged in US dollars)', pay.txt.slice(0, 90));
   row(/No recording is uploaded until you have paid, ticked the yes box and tapped Send/.test(pay.txt) && /private storage/.test(pay.txt) && /deleted as soon as your feedback is sent/.test(pay.txt) && /after 30 days at the latest/.test(pay.txt), 'Teacher review: the sheet says where the take is stored, for how long, and that it is deleted after the review', (pay.txt.match(/Where your take goes.{0,200}/) || [''])[0]);
-  row(pay.href && pay.href === cfg.checkout && pay.target === '_blank', 'Teacher review: Pay $47 opens the checkout in a new tab', `${pay.href} (${pay.target})`);
+  const me = await p.evaluate(() => (sbUser && sbUser.email) || '');
+  row(pay.href && me && pay.href === cfg.checkout + '?email=' + encodeURIComponent(me) && pay.target === '_blank', 'Teacher review: Pay $47 opens the checkout in a new tab with the app email filled in', `${pay.href} (${pay.target})`);
   row(rv.uploads.length === 0, 'Teacher review: nothing is uploaded before paying', `${rv.uploads.length} uploads`);
   // "I've paid" with no payment found: says so and stays
   await p.click('#rvCheck'); await sleep(600);

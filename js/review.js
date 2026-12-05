@@ -30,6 +30,9 @@ const LGReview=(()=>{
   const $=id=>document.getElementById(id);
   function uid(){ return (typeof sbUser!=="undefined"&&sbUser&&sbUser.id)||""; }
   function email(){ return String((typeof sbUser!=="undefined"&&sbUser&&sbUser.email)||""); }
+  /* The checkout opens with the app's sign-in email already filled in, so the payment lands on the
+     account n8n checks (a browser's autofill had put another email there in Cliff's first test). */
+  function payUrl(){ const e=email(); return RV_CFG.checkout+(e?(RV_CFG.checkout.indexOf("?")<0?"?":"&")+"email="+encodeURIComponent(e):""); }
   function signedIn(){ return !!uid() && typeof sb!=="undefined" && !!sb; }
   function logErr(what,e){ try{ if(window.LGOps) LGOps.logError("review: "+what,e); }catch(_){} }
 
@@ -129,12 +132,12 @@ const LGReview=(()=>{
         siBtn("Not now","closeSignin()","ghost"));
       return;
     }
-    const pay=RV_CFG.checkout?'<a class="btn sibtn" id="rvPay" href="'+esc(RV_CFG.checkout)+'" target="_blank" rel="noopener" onclick="LGReview.paying()">Pay '+RV_CFG.price+'</a>'
+    const pay=RV_CFG.checkout?'<a class="btn sibtn" id="rvPay" href="'+esc(payUrl())+'" target="_blank" rel="noopener" onclick="LGReview.paying()">Pay '+RV_CFG.price+'</a>'
       :'<button class="btn sibtn" type="button" id="rvPay" disabled>Opening soon</button>';
     sheet(head+'<h2 class="gateh" id="siTitle">Get a teacher\'s feedback on this take</h2>'+takeLine(t)+
       '<p class="gatep">A Lean Guitarist teacher listens to your take and records a feedback video for you: what\'s going well and what to work on next. We email it to <b>'+esc(email())+'</b>.</p>'+
       '<div class="rv-price"><b>One teacher review</b><span>'+RV_CFG.price+'</span></div>'+
-      '<p class="rv-small">Paid once. Charged in US dollars. Please pay with '+esc(email())+', the email you use for this app, so we can match your payment.</p>'+
+      '<p class="rv-small">Paid once. Charged in US dollars. The checkout opens with <b>'+esc(email())+'</b> filled in. Keep that email (not another one your browser suggests) so we can match your payment.</p>'+
       PRIVACY+pay+
       '<p class="rv-msg" id="rvMsg" role="status">'+esc(st.msg)+'</p>'+
       (RV_CFG.checkout?'<button type="button" class="btn ghost sibtn" id="rvCheck" onclick="LGReview.check()">I\'ve paid</button>':'')+
