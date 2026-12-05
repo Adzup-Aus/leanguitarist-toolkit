@@ -1027,10 +1027,10 @@ try {
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
   await signIn();
-  // as shipped: switched on (3 Dec 2026), with the $12 practice pack still without a checkout. The checks below
+  // as shipped: switched on (3 Dec 2026), with the $12 practice pack's checkout set (portal delivery, 5 Dec 2026). The checks below
   // turn the switch off and on themselves, and put it back as shipped at the end.
   const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, pack: LGAssess.cfg.practicePack.url }));
-  row(shipped.live === true && !shipped.pack, 'Teacher check: shipped switched on, with the practice pack still off', JSON.stringify(shipped));
+  row(shipped.live === true && shipped.pack === 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6', 'Teacher check: shipped switched on, with the practice pack on its $12 checkout', JSON.stringify(shipped));
   await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
