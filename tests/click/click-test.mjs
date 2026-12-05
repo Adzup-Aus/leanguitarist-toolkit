@@ -450,6 +450,14 @@ try {
   await out.goto(base + '#tuner', { waitUntil: 'load' }); await sleep(1500);
   const tun = await out.evaluate(() => { const t = document.querySelector('#tunerView.show'); return { tuner: !!t, gate: document.getElementById('loginGate').style.display === 'flex' }; });
   row(tun.gate && !tun.tuner, 'signed out: the #tuner address does not open the tuner behind the gate', `gate ${tun.gate}, tuner open ${tun.tuner}`);
+  // a first load (the query makes it a real page load, not a hash change on the open page), then a hash change
+  await out.goto(base + '?from=portal#lessons', { waitUntil: 'load' }); await sleep(1500);
+  const les1 = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', on: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les1.gate && les1.tab === 't-lessons' && les1.on === 'nav-lessons', 'signed out: opening the #lessons address fresh (the portal button) picks the Lessons tab behind the gate', `gate ${les1.gate}, tab ${les1.tab}, bottom bar ${les1.on}`);
+  await out.goto(base + '?from=app', { waitUntil: 'load' }); await sleep(800);   // a fresh load on Home first
+  await out.evaluate(() => { location.hash = 'lessons'; }); await sleep(800);
+  const les = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', nav: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les.gate && les.tab === 't-lessons' && les.nav === 'nav-lessons', 'signed out: changing the address to #lessons on an open page picks the Lessons tab behind the gate', `gate ${les.gate}, tab ${les.tab}, bottom bar ${les.nav}`);
 } catch (e) { row(false, 'signed out: gate checks', String(e.message || e).split('\n')[0]); }
 allSigned.push(out);
 
