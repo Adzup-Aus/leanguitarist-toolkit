@@ -450,6 +450,9 @@ try {
   await out.goto(base + '#tuner', { waitUntil: 'load' }); await sleep(1500);
   const tun = await out.evaluate(() => { const t = document.querySelector('#tunerView.show'); return { tuner: !!t, gate: document.getElementById('loginGate').style.display === 'flex' }; });
   row(tun.gate && !tun.tuner, 'signed out: the #tuner address does not open the tuner behind the gate', `gate ${tun.gate}, tuner open ${tun.tuner}`);
+  await out.goto(base + '#lessons', { waitUntil: 'load' }); await sleep(1500);
+  const les = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', nav: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les.gate && les.tab === 't-lessons' && les.nav === 'nav-lessons', 'signed out: the #lessons address (the portal button) picks the Lessons tab behind the gate', `gate ${les.gate}, tab ${les.tab}, bottom bar ${les.nav}`);
 } catch (e) { row(false, 'signed out: gate checks', String(e.message || e).split('\n')[0]); }
 allSigned.push(out);
 
