@@ -37,6 +37,9 @@ const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
 const rows = [];
 let failed = 0;
+// the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block
+const PACK_URL = 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6';
+let packOnSale = false;
 const row = (pass, control, what) => { rows.push([pass ? 'PASS' : 'FAIL', control, what]); if (!pass) failed++; };
 
 // ---------- where the app is ----------
@@ -450,6 +453,14 @@ try {
   await out.goto(base + '#tuner', { waitUntil: 'load' }); await sleep(1500);
   const tun = await out.evaluate(() => { const t = document.querySelector('#tunerView.show'); return { tuner: !!t, gate: document.getElementById('loginGate').style.display === 'flex' }; });
   row(tun.gate && !tun.tuner, 'signed out: the #tuner address does not open the tuner behind the gate', `gate ${tun.gate}, tuner open ${tun.tuner}`);
+  // a first load (the query makes it a real page load, not a hash change on the open page), then a hash change
+  await out.goto(base + '?from=portal#lessons', { waitUntil: 'load' }); await sleep(1500);
+  const les1 = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', on: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les1.gate && les1.tab === 't-lessons' && les1.on === 'nav-lessons', 'signed out: opening the #lessons address fresh (the portal button) picks the Lessons tab behind the gate', `gate ${les1.gate}, tab ${les1.tab}, bottom bar ${les1.on}`);
+  await out.goto(base + '?from=app', { waitUntil: 'load' }); await sleep(800);   // a fresh load on Home first
+  await out.evaluate(() => { location.hash = 'lessons'; }); await sleep(800);
+  const les = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', nav: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les.gate && les.tab === 't-lessons' && les.nav === 'nav-lessons', 'signed out: changing the address to #lessons on an open page picks the Lessons tab behind the gate', `gate ${les.gate}, tab ${les.tab}, bottom bar ${les.nav}`);
 } catch (e) { row(false, 'signed out: gate checks', String(e.message || e).split('\n')[0]); }
 allSigned.push(out);
 
@@ -1027,10 +1038,13 @@ try {
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
   await signIn();
-  // as shipped: switched on (3 Dec 2026), with the $12 practice pack's checkout set (portal delivery, 5 Dec 2026). The checks below
-  // turn the switch off and on themselves, and put it back as shipped at the end.
+  // as shipped: switched on (3 Dec 2026). The $12 practice pack is either still without a checkout or on its own
+  // checkout (PACK_URL); the checks read which and expect that. The preview job runs this file from main against a
+  // pull request's preview, so it must pass for both states. The checks below turn the switch off and on themselves,
+  // and put it back as shipped at the end.
   const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, pack: LGAssess.cfg.practicePack.url }));
-  row(shipped.live === true && shipped.pack === 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6', 'Teacher check: shipped switched on, with the practice pack on its $12 checkout', JSON.stringify(shipped));
+  packOnSale = shipped.pack === PACK_URL;
+  row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
   await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
@@ -1110,15 +1124,16 @@ try {
   await shot('4-pause-step');
   await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
   sh = await txt('#siBody');
-  row(/Level 1 practice pack \$12/.test(sh) && /Cancel my club/.test(sh) && /Charged in US dollars/.test(sh) && /Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh), 'Cancel steps: No thanks shows the practice pack, saying buying it does not cancel the club', sh.slice(0, 110));
+  row(/Level 1 practice pack \$12/.test(sh) && /cancel my club/i.test(sh) && /Charged in US dollars/.test(sh) && (!packOnSale || (/Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh))), 'Cancel steps: No thanks shows the practice pack' + (packOnSale ? ', saying buying it does not cancel the club' : ''), sh.slice(0, 110));
   await shot('5-practice-pack');
   const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
   row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
   await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
-  const packOn = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6' && a.target === '_blank').length);
+  const packOn = await p.evaluate((u) => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === u && a.target === '_blank').length, PACK_URL);
   await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
-  row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
-  await p.tap('#siBody button:has-text("Cancel my club")'); await sleep(200);
+  if (packOnSale) row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
+  else row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
+  await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
   await shot('6-cancel-step');
